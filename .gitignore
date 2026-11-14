@@ -1,0 +1,11 @@
+# тяжёлые бинарники и артефакты — не в git
+dl/
+logs/
+models/*.gguf
+models/*.bin
+engine/*.dll
+engine/*.exe
+engine/*.bat
+node_modules/
+*.zip
+*.log
