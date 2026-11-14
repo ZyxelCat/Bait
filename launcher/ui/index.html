@@ -1,0 +1,71 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+<title>Байт</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column;
+    background: #14161a; color: #e7e9ee;
+    font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  header { padding: 14px 18px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #242833; }
+  header .dot { width: 10px; height: 10px; border-radius: 50%; background: #7a7f8c; transition: background .3s; }
+  header .dot.ok { background: #46c07a; box-shadow: 0 0 10px #46c07a80; }
+  header .dot.bad { background: #e2564a; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header .who { margin-left: auto; color: #8b90a0; font-size: 12px; }
+  main { flex: 1; padding: 26px 22px; display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
+  .big { font-size: 20px; font-weight: 600; }
+  .sub { color: #8b90a0; font-size: 13px; }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; }
+  .step { padding: 5px 10px; border-radius: 999px; background: #1c2029; color: #8b90a0; font-size: 12px; border: 1px solid #262b36; }
+  .step.active { color: #e7e9ee; border-color: #3d6ee0; background: #1b2436; }
+  .step.done { color: #46c07a; border-color: #23543a; }
+  .chat { flex: 1; border: 1px solid #242833; border-radius: 12px; padding: 16px; overflow: auto; background: #161a20; }
+  .chat p { margin: 0 0 10px; }
+  .chat .hint { color: #8b90a0; }
+  .log { height: 132px; overflow: auto; background: #101318; border: 1px solid #242833; border-radius: 10px;
+         padding: 10px 12px; font: 12px/1.5 Consolas, monospace; color: #9aa1b1; white-space: pre-wrap; }
+  footer { padding: 12px 18px; display: flex; gap: 10px; border-top: 1px solid #242833; }
+  button { background: #1e2330; color: #dfe3ea; border: 1px solid #2c3240; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+  button:hover { background: #242a38; }
+  button.primary { background: #2f5bd0; border-color: #3d6ee0; }
+  button.primary:hover { background: #3766e0; }
+  .err { color: #ff9c90; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="dot" id="dot"></span>
+    <h1>Байт</h1>
+    <span class="who" id="ports">движок —, прокси —</span>
+  </header>
+  <main>
+    <div>
+      <div class="big" id="status">запускаюсь</div>
+      <div class="sub" id="statusSub">первый запуск может занять до минуты</div>
+    </div>
+    <div class="steps">
+      <span class="step" data-step="engine">движок</span>
+      <span class="step" data-step="warmup">прогрев</span>
+      <span class="step" data-step="proxy">прокси</span>
+      <span class="step" data-step="ready">готов</span>
+    </div>
+    <div class="chat" id="chat">
+      <p class="hint">Здесь будет чат с Байтом (этап А3).</p>
+      <p class="hint">Пока проверяем запуск: движок, прогрев модели, прокси и остановку без висящих процессов.</p>
+    </div>
+    <div class="log" id="log"></div>
+  </main>
+  <footer>
+    <button class="primary" id="restart">Перезапустить</button>
+    <button id="openLog">Открыть логи</button>
+    <button id="quit">Выход</button>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

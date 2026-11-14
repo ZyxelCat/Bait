@@ -1,0 +1,8 @@
+$t = [IO.File]::ReadAllText("C:\BaitDev\launcher\ui\index.html", [Text.Encoding]::UTF8)
+Write-Output ("длина: " + $t.Length)
+Write-Output ("Байт: " + $t.Contains("Байт"))
+Write-Output ("Р•Р°: " + $t.Contains([char]0x0420 + [string][char]0x2018))
+$i = $t.IndexOf("<h1>")
+Write-Output ("h1: " + $t.Substring($i, 24))
+$j = $t.IndexOf("<script src")
+Write-Output ("script: " + $t.Substring($j, 40))
