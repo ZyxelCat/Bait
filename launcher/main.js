@@ -4,6 +4,7 @@ const path = require("path");
 const fs = require("fs");
 const { config, ensureDirs } = require("./config");
 const { Engine } = require("./engine");
+const agent = require("./agent");
 
 let win = null;
 let engine = null;
@@ -98,7 +99,57 @@ async function onCrash(c) {
 }
 
 ipcMain.handle("bait:get-state", () => ({ ...publicState(), log: state.log.slice(-120) }));
-ipcMain.handle("bait:open-log", () => shell.openPath(config.logsDir));
+ipcMain.handle("bait:open-log", () => shell.openPath(config.logsDir));// ---------- чат ----------
+let history = [];
+let busy = false;
+let aborter = null;
+
+function sendChat(e, ev) {
+  if (!e.sender.isDestroyed()) e.sender.send("bait:chat-event", ev);
+}
+
+ipcMain.on("bait:chat", async (e, text) => {
+  const clean = String(text || "").trim();
+  if (!clean || busy) return;
+  if (state.step !== "ready") {
+    sendChat(e, { type: "error", text: "движок ещё не готов, подожди немного" });
+    return;
+  }
+  busy = true;
+  aborter = new AbortController();
+  sendChat(e, { type: "busy", value: true });
+  sendChat(e, { type: "user", text: clean });
+  history.push({ role: "user", content: clean });
+  try {
+    history = await agent.chat({
+      port: state.port,
+      model: config.modelAlias,
+      history,
+      ctx: { dataRoot: config.dataRoot },
+      onEvent: (ev) => sendChat(e, ev),
+      signal: aborter.signal,
+    });
+    sendChat(e, { type: "done" });
+  } catch (err) {
+    const msg = String(err.message || err);
+    sendChat(e, { type: "error", text: msg === "остановлено" ? "остановлено" : msg });
+    sendChat(e, { type: "done" });
+  } finally {
+    busy = false;
+    aborter = null;
+    sendChat(e, { type: "busy", value: false });
+  }
+});
+
+ipcMain.on("bait:stop", () => {
+  if (aborter) aborter.abort();
+});
+
+ipcMain.handle("bait:new-chat", () => {
+  history = [];
+  return true;
+});
+
 ipcMain.handle("bait:restart", async () => {
   restartCount = 0;
   if (engine) await engine.stop();

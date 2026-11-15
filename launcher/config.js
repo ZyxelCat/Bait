@@ -3,7 +3,6 @@ const os = require("os");
 const fs = require("fs");
 
 const ROOT = process.env.BAIT_ROOT || path.resolve(__dirname, "..");
-
 function ensureDirs() {
   for (const d of ["logs", "data", "db"]) {
     fs.mkdirSync(path.join(ROOT, d), { recursive: true });
@@ -20,6 +19,9 @@ const config = {
   // нужен ELECTRON_RUN_AS_NODE. В упакованной сборке сюда придёт свой node\node.exe.
   nodeEnv: process.versions.electron && !process.env.BAIT_NODE ? { ELECTRON_RUN_AS_NODE: "1" } : {},
   logsDir: path.join(ROOT, "logs"),
+  // где лежат MEMORY.md и memory/ для инструмента bite_search.
+  // Пока — рабочая модель в ~/.config/opencode, в упаковке будет %LOCALAPPDATA%\Bait\data.
+  dataRoot: process.env.BAIT_DATA_ROOT || path.join(os.homedir(), ".config", "opencode"),
   // порты по умолчанию; при занятости берём следующий свободный
   enginePort: Number(process.env.BAIT_ENGINE_PORT || 11435),
   proxyPort: Number(process.env.BAIT_PROXY_PORT || 11436),

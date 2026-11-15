@@ -7,4 +7,9 @@ contextBridge.exposeInMainWorld("bait", {
   quit: () => ipcRenderer.invoke("bait:quit"),
   onState: (cb) => ipcRenderer.on("bait:state", (_e, s) => cb(s)),
   onLog: (cb) => ipcRenderer.on("bait:log", (_e, line) => cb(line)),
+  // чат
+  chat: (text) => ipcRenderer.send("bait:chat", text),
+  stop: () => ipcRenderer.send("bait:stop"),
+  newChat: () => ipcRenderer.invoke("bait:new-chat"),
+  onChat: (cb) => ipcRenderer.on("bait:chat-event", (_e, ev) => cb(ev)),
 });

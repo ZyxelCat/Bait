@@ -1,38 +1,150 @@
-const ORDER = ["engine", "warmup", "proxy", "ready"];
 const dot = document.getElementById("dot");
-const statusEl = document.getElementById("status");
-const subEl = document.getElementById("statusSub");
-const portsEl = document.getElementById("ports");
-const logEl = document.getElementById("log");
-const steps = [...document.querySelectorAll(".step")];
+const stateEl = document.getElementById("state");
+const chatEl = document.getElementById("chat");
+const hintEl = document.getElementById("hint");
+const inputEl = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+const stopBtn = document.getElementById("stop");
 
-function render(s) {
-  statusEl.textContent = s.text || "…";
-  statusEl.classList.toggle("err", s.step === "error");
-  const idx = ORDER.indexOf(s.step);
-  steps.forEach((el) => {
-    const i = ORDER.indexOf(el.dataset.step);
-    el.classList.toggle("done", idx > i || s.step === "ready");
-    el.classList.toggle("active", idx === i && s.step !== "ready" && s.step !== "error");
-  });
-  dot.className = "dot " + (s.step === "ready" ? "ok" : s.step === "error" ? "bad" : "");
-  portsEl.textContent = `движок ${s.port || "—"}, прокси ${s.proxyPort || "—"}`;
-  if (s.step === "ready") subEl.textContent = "всё поднято, можно работать";
-  if (s.step === "error") subEl.textContent = "нажми «Перезапустить» или открой логи";
+let busy = false;
+let botEl = null;
+let hasMessages = false;
+
+// ---------- статус ----------
+function setState(s) {
+  const ready = s.step === "ready";
+  dot.className = "dot " + (ready ? "ok" : s.step === "error" ? "bad" : "");
+  stateEl.textContent = ready ? "готов" : s.step === "error" ? s.text : s.text || "…";
+  if (ready) inputEl.focus();
+  updateButtons();
 }
 
-function addLog(line) {
-  logEl.textContent += line + "\n";
-  logEl.scrollTop = logEl.scrollHeight;
+// ---------- сообщения ----------
+function dropHint() {
+  if (hasMessages) return;
+  hasMessages = true;
+  if (hintEl && hintEl.parentNode) hintEl.remove();
 }
 
-window.bait.onState(render);
-window.bait.onLog(addLog);
-window.bait.getState().then((s) => {
-  render(s);
-  (s.log || []).forEach(addLog);
+function addMsg(role, text) {
+  dropHint();
+  const el = document.createElement("div");
+  el.className = "msg " + role;
+  el.textContent = text;
+  chatEl.appendChild(el);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return el;
+}
+
+function addTool(name, args) {
+  dropHint();
+  const el = document.createElement("div");
+  el.className = "tool";
+  const b = document.createElement("b");
+  b.textContent = name;
+  el.appendChild(b);
+  const res = document.createElement("span");
+  res.className = "res";
+  res.textContent = " — вызываю…";
+  el.appendChild(res);
+  chatEl.appendChild(el);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return res;
+}
+
+function setLastToolResult(text) {
+  const tools = chatEl.querySelectorAll(".tool .res");
+  if (!tools.length) return;
+  const last = tools[tools.length - 1];
+  last.textContent = " — " + String(text).replace(/\s+/g, " ").slice(0, 160);
+}
+
+function updateButtons() {
+  sendBtn.disabled = busy;
+  stopBtn.style.display = busy ? "inline-block" : "none";
+  sendBtn.style.display = busy ? "none" : "inline-block";
+}
+
+function send() {
+  const text = inputEl.value.trim();
+  if (!text || busy) return;
+  inputEl.value = "";
+  inputEl.style.height = "auto";
+  window.bait.chat(text);
+}
+
+// ---------- события чата ----------
+window.bait.onChat((ev) => {
+  if (ev.type === "busy") {
+    busy = !!ev.value;
+    updateButtons();
+    return;
+  }
+  if (ev.type === "user") {
+    addMsg("user", ev.text);
+    return;
+  }
+  if (ev.type === "delta") {
+    if (!botEl) {
+      botEl = addMsg("bot", "");
+      botEl.classList.add("empty");
+    }
+    botEl.textContent += ev.text;
+    botEl.classList.remove("empty");
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return;
+  }
+  if (ev.type === "tool_start") {
+    addTool(ev.name, ev.args);
+    return;
+  }
+  if (ev.type === "tool_result") {
+    setLastToolResult(ev.result);
+    return;
+  }
+  if (ev.type === "error") {
+    const el = addMsg("bot", "Ошибка: " + ev.text);
+    el.classList.add("err");
+    botEl = null;
+    return;
+  }
+  if (ev.type === "done") {
+    botEl = null;
+    return;
+  }
 });
 
-document.getElementById("restart").onclick = () => window.bait.restart();
+window.bait.onState(setState);
+window.bait.getState().then(setState);
+
+// ---------- ввод ----------
+sendBtn.onclick = send;
+stopBtn.onclick = () => window.bait.stop();
+inputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    send();
+  }
+});
+inputEl.addEventListener("input", () => {
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + "px";
+});
+
+document.getElementById("newChat").onclick = async () => {
+  if (busy) window.bait.stop();
+  await window.bait.newChat();
+  chatEl.innerHTML = "";
+  hasMessages = false;
+  botEl = null;
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  hint.textContent = "Новый чат. Спроси что-нибудь.";
+  chatEl.appendChild(hint);
+  inputEl.focus();
+};
 document.getElementById("openLog").onclick = () => window.bait.openLog();
 document.getElementById("quit").onclick = () => window.bait.quit();
+document.getElementById("mic").onclick = () => {
+  addMsg("bot", "Голосовой ввод подключу на следующем шаге (А3.1): нужен Vosk и кнопка-микрофон.");
+};
