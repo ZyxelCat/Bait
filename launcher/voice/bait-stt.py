@@ -72,10 +72,11 @@ def listen_once(model, max_seconds, silence, no_speech):
 
     # калибровка шума по первым ~0.6 c
     noise = []
-    threshold = 0.012
+    threshold = 0.018
     started = False
     last_voice = 0.0
     loud_run = 0
+    peak = 0.0
     deadline = time.time() + max_seconds
     no_speech_deadline = time.time() + no_speech
 
@@ -91,18 +92,19 @@ def listen_once(model, max_seconds, silence, no_speech):
                 continue
 
             rms = max(audioop.rms(chunk, 2), 1) / 32768.0
+            peak = max(peak, rms)
 
             if not started and len(noise) < 6:
                 noise.append(rms)
                 if len(noise) == 6:
                     avg = sum(noise) / len(noise)
-                    threshold = max(0.012, min(avg * 3.0, 0.06))
+                    threshold = max(0.018, min(avg * 3.0, 0.06))
                 continue
 
             if rms > threshold:
                 loud_run += 1
                 last_voice = time.time()
-                if not started and loud_run >= 2:
+                if not started and loud_run >= 3:
                     started = True
                 rec.AcceptWaveform(chunk)
             else:
@@ -116,7 +118,14 @@ def listen_once(model, max_seconds, silence, no_speech):
 
         res = json.loads(rec.FinalResult())
         text = (res.get("text") or "").strip()
-        return {"text": text, "seconds": round(time.time() - t0, 1), "rate": rate, "error": None}
+        return {
+            "text": text,
+            "seconds": round(time.time() - t0, 1),
+            "rate": rate,
+            "threshold": round(threshold, 4),
+            "peak": round(peak, 4),
+            "error": None,
+        }
     except Exception as e:
         return {"text": "", "seconds": round(time.time() - t0, 1), "error": f"LISTEN_ERROR: {e}"}
     finally:

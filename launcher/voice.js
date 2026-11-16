@@ -11,6 +11,13 @@ const path = require("path");
 const SPEAK_SCRIPT = path.join(__dirname, "voice", "speak.ps1");
 const STT_SCRIPT = path.join(__dirname, "voice", "bait-stt.py");
 
+function pythonArgs(cfg, script, extra) {
+  // "py" — лаунчер Windows: ему нужен -3; python.exe такого флага не понимает.
+  // -B: не писать __pycache__ рядом с программой (иначе остаётся после удаления).
+  const base = /(^|[\\/])py(\.exe)?$/i.test(cfg.pythonExe) ? ["-3", "-B", "-X", "utf8"] : ["-B", "-X", "utf8"];
+  return [...base, script, ...extra];
+}
+
 // ---------- сервис распознавания ----------
 const stt = {
   proc: null,
@@ -92,7 +99,8 @@ function startServer(cfg, log) {
     return promise;
   }
 
-  const args = ["-3", "-X", "utf8", script, "--serve", "--max-seconds", "20", "--silence", "1.5"];
+  const args = pythonArgs(cfg, script, ["--serve", "--max-seconds", "20", "--silence", "1.5"]);
+  if (cfg.sttModel) args.push("--model", cfg.sttModel);
   let proc;
   try {
     proc = spawn(cfg.pythonExe, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });

@@ -51,6 +51,7 @@ Source: "{#SourceDir}\locales\*"; DestDir: "{app}\locales"; Flags: ignoreversion
 Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\voice-runtime\*"; DestDir: "{app}\voice-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc"
 Source: "{#SourceDir}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Dirs]
@@ -71,6 +72,7 @@ Filename: "{app}\Bait.exe"; Description: "Запустить {#AppName}"; Flags:
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\db"
+Type: filesandordirs; Name: "{app}\voice-runtime"
 Type: files; Name: "{app}\models\*.gguf"
 Type: files; Name: "{app}\models\*.part"
 

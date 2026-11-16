@@ -57,6 +57,15 @@ if (Test-Path (Join-Path $memSrc "memory")) {
   Copy-Item (Join-Path $memSrc "memory") (Join-Path $dataDst "memory") -Recurse -Force
 }
 
+Write-Host "6b/7 copy voice runtime (python + vosk + model)"
+$voiceSrc = Join-Path $root "voice-runtime"
+if (Test-Path $voiceSrc) {
+  $voiceDst = Join-Path $dist "voice-runtime"
+  robocopy $voiceSrc $voiceDst /E /NFL /NDL /NJH /NJS /NP /XD __pycache__ /XF *.pyc | Out-Null
+} else {
+  Write-Host "   WARN voice-runtime not found - voice will need system python"
+}
+
 Write-Host "7/7 summary"
 $size = (Get-ChildItem $dist -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
 Write-Host ("   dist: {0:N0} MB" -f $size)
