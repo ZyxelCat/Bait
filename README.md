@@ -11,6 +11,9 @@
   прокси → окно. Автоперезапуск до 3 раз, чистый выход без висящих процессов.
 - **А3. Чат** — своё окно: стриминг ответа, вызовы инструментов, «Новый чат», «Стоп».
   Инструменты: `get_time`, `bite_search` (память), `crypto_prices`, `crypto_news`.
+- **А4. Дистрибутив и установщик** — `dist\Bait` (1568 МБ) + `dist\Bait-Setup-0.1.0.exe` (452 МБ):
+  x64-only, Windows 10+, установка per-user в `%LOCALAPPDATA%\Bait`, ярлыки, деинсталлятор.
+  Модель качается при первом запуске с прогресс-баром (докачка поддержана).
 
 ## Как запустить
 
@@ -20,22 +23,29 @@ npm start
 ```
 или напрямую: `node_modules\electron\dist\electron.exe .`
 
+Собранная версия: `dist\Bait\Bait.exe`. Установщик: `dist\Bait-Setup-0.1.0.exe`.
+Пересборка: `powershell -File tools\pack.ps1`, затем
+`"C:\Users\Bite\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bait.iss`.
+
 Требуется: Windows x64, NVIDIA (для GPU; без неё движок пойдёт на CPU), запущенный `llama-server`
 поднимается сам. Порт выбирается автоматически (11435 / 11445 / 11455 …), прокси — 11436 / 11446 …
 
 ## Структура
 
 ```
-launcher\config.js    пути, порты, флаги движка
+launcher\config.js    пути, порты, флаги движка, modelUrl
 launcher\engine.js    менеджер процессов (порт, health, прогрев, прокси, taskkill)
 launcher\agent.js     свой агентный цикл: SSE-стриминг + вызовы инструментов
+launcher\download.js  скачивание модели с докачкой и прогрессом
 launcher\tools\       инструменты (обычные функции Node)
-launcher\main.js      Electron: окно, IPC, состояние, перезапуск
+launcher\main.js      Electron: окно, IPC, состояние, перезапуск, ensureModel()
 launcher\ui\          окно чата (CSP: только внешний app.js!)
 engine\               llama-server.exe + dll (в git не кладём)
-models\               qwen3-1.7b-q4km.gguf (в git не кладём)
+models\               qwen3-1.7b-q4km.gguf (в git не кладём, качается при первом запуске)
 app\proxy.mjs         прокси, режим BAIT_ENGINE=llamacpp
-tools\                тесты: a1-test*, e2e*.mjs, cdp-*.mjs
+installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait)
+tools\pack.ps1        сборка dist\Bait
+tools\                тесты: e2e-chat.mjs, cdp-ask.mjs, cdp-state.mjs, test-download.mjs
 ```
 
 ## Проверка без «на глаз»
@@ -53,5 +63,8 @@ node tools\e2e-chat.mjs          # пишет в окно, читает отве
 - CSP `default-src 'self'` в Electron блокирует инлайновые скрипты — окно рисуется, но не живёт.
 - Второй HTTP-запрос через пул сокетов давал `socket hang up` — в `agent.js` стоит `agent: false`.
 - Не редактировать UTF-8 файлы через PowerShell `Get-Content`/`Set-Content` (двойное кодирование).
+- Health движка надо ждать до 180 с (холодный кэш), иначе лаунчер убивает ещё живую загрузку.
+- `Start-Process -WindowStyle Hidden` прячет и окно Electron — для проверок запускать без флага.
 
-Отчёты: `A1-REPORT.md`, `A2-REPORT.md`. План целиком — в `Documents\Проект по умолчанию\PLAN-A.md`.
+Отчёты: `A1-REPORT.md`, `A2-REPORT.md`, `A3-REPORT.md`, `A4-REPORT.md`. План целиком — в
+`Documents\Проект по умолчанию\PLAN-A.md`.

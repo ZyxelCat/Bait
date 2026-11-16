@@ -2,9 +2,14 @@ const path = require("path");
 const os = require("os");
 const fs = require("fs");
 
-const ROOT = process.env.BAIT_ROOT || path.resolve(__dirname, "..");
+// В разработке корень — папка проекта (electron.exe рядом с launcher/).
+// В собранном виде exe называется Bait.exe, и корень — папка, где он лежит.
+const exeDir = process.versions.electron ? path.dirname(process.execPath) : null;
+const packaged = !!(exeDir && !/^electron(\.exe)?$/i.test(path.basename(process.execPath)));
+const ROOT = process.env.BAIT_ROOT || (packaged ? exeDir : path.resolve(__dirname, ".."));
+
 function ensureDirs() {
-  for (const d of ["logs", "data", "db"]) {
+  for (const d of ["logs", "data", "db", "models"]) {
     fs.mkdirSync(path.join(ROOT, d), { recursive: true });
   }
 }
@@ -13,6 +18,9 @@ const config = {
   root: ROOT,
   engineExe: path.join(ROOT, "engine", "llama-server.exe"),
   modelPath: process.env.BAIT_MODEL_PATH || path.join(ROOT, "models", "qwen3-1.7b-q4km.gguf"),
+  modelUrl:
+    process.env.BAIT_MODEL_URL ||
+    "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
   proxyEntry: path.join(ROOT, "app", "proxy.mjs"),
   nodeExe: process.env.BAIT_NODE || process.execPath,
   // под Electron process.execPath = electron.exe: чтобы запустить .mjs как обычный node,
@@ -20,8 +28,12 @@ const config = {
   nodeEnv: process.versions.electron && !process.env.BAIT_NODE ? { ELECTRON_RUN_AS_NODE: "1" } : {},
   logsDir: path.join(ROOT, "logs"),
   // где лежат MEMORY.md и memory/ для инструмента bite_search.
-  // Пока — рабочая модель в ~/.config/opencode, в упаковке будет %LOCALAPPDATA%\Bait\data.
-  dataRoot: process.env.BAIT_DATA_ROOT || path.join(os.homedir(), ".config", "opencode"),
+  // В разработке — рабочая модель в ~/.config/opencode, в собранном виде — data рядом с программой
+  // (установщик ставит Байта в %LOCALAPPDATA%\Bait, так что это и есть данные пользователя).
+  dataRoot:
+    process.env.BAIT_DATA_ROOT ||
+    (packaged ? path.join(ROOT, "data") : path.join(os.homedir(), ".config", "opencode")),
+  packaged,
   // порты по умолчанию; при занятости берём следующий свободный
   enginePort: Number(process.env.BAIT_ENGINE_PORT || 11435),
   proxyPort: Number(process.env.BAIT_PROXY_PORT || 11436),

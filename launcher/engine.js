@@ -130,7 +130,7 @@ class Engine {
     });
 
     this.emit("status", { step: "engine", text: "загружаю модель (до 3 минут)" });
-    const ok = await this.waitEngine(60000);
+    const ok = await this.waitEngine(cfg.healthTimeoutMs || 180000);
     if (!ok) {
       await this.stop();
       throw new Error("движок не ответил на /health");

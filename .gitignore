@@ -1,6 +1,7 @@
 # тяжёлые бинарники и артефакты — не в git
 dl/
 logs/
+dist/
 models/*.gguf
 models/*.bin
 engine/*.dll
@@ -9,3 +10,4 @@ engine/*.bat
 node_modules/
 *.zip
 *.log
+*.part

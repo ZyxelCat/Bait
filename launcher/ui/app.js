@@ -5,17 +5,35 @@ const hintEl = document.getElementById("hint");
 const inputEl = document.getElementById("input");
 const sendBtn = document.getElementById("send");
 const stopBtn = document.getElementById("stop");
+const progressEl = document.getElementById("progress");
+const pbar = document.getElementById("pbar");
+const pmsg = document.getElementById("pmsg");
+const pspeed = document.getElementById("pspeed");
 
 let busy = false;
+let engineReady = false;
 let botEl = null;
 let hasMessages = false;
 
 // ---------- статус ----------
 function setState(s) {
   const ready = s.step === "ready";
+  const downloading = s.step === "download";
   dot.className = "dot " + (ready ? "ok" : s.step === "error" ? "bad" : "");
   stateEl.textContent = ready ? "готов" : s.step === "error" ? s.text : s.text || "…";
+
+  progressEl.className = downloading ? "on" : "";
+  if (downloading) {
+    const pct = Math.max(0, Math.min(100, Number(s.pct) || 0));
+    pbar.style.width = pct + "%";
+    pmsg.textContent = s.gotText ? `модель: ${s.gotText}` : "скачиваю модель";
+    const speed = Number(s.mbps) || 0;
+    pspeed.textContent = speed > 0 ? `${pct.toFixed(0)}% · ${speed.toFixed(1)} МБ/с` : `${pct.toFixed(0)}%`;
+  }
+
   if (ready) inputEl.focus();
+  engineReady = ready;
+  sendBtn.title = ready ? "" : "движок ещё запускается";
   updateButtons();
 }
 
@@ -60,7 +78,7 @@ function setLastToolResult(text) {
 }
 
 function updateButtons() {
-  sendBtn.disabled = busy;
+  sendBtn.disabled = busy || !engineReady;
   stopBtn.style.display = busy ? "inline-block" : "none";
   sendBtn.style.display = busy ? "none" : "inline-block";
 }

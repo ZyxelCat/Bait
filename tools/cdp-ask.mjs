@@ -1,6 +1,7 @@
 // cdp-ask.mjs "<вопрос>" — задать вопрос в окне и дождаться ответа
-const PORT = 9223;
-const question = process.argv[2] || "Привет";
+const first = process.argv[2] || "";
+const PORT = /^\d+$/.test(first) ? Number(first) : 9223;
+const question = /^\d+$/.test(first) ? process.argv[3] || "Привет" : first || "Привет";
 const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
 const page = list.find((t) => t.type === "page" && /index\.html/.test(t.url));
 

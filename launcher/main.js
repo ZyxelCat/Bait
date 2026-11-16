@@ -5,6 +5,7 @@ const fs = require("fs");
 const { config, ensureDirs } = require("./config");
 const { Engine } = require("./engine");
 const agent = require("./agent");
+const { download } = require("./download");
 
 let win = null;
 let engine = null;
@@ -71,6 +72,8 @@ async function boot() {
   });
 
   try {
+    push({ step: "engine", text: "проверяю модель" });
+    await ensureModel();
     push({ step: "engine", text: "ищу свободный порт" });
     const port = await engine.startEngine();
     push({ port });
@@ -99,7 +102,42 @@ async function onCrash(c) {
 }
 
 ipcMain.handle("bait:get-state", () => ({ ...publicState(), log: state.log.slice(-120) }));
-ipcMain.handle("bait:open-log", () => shell.openPath(config.logsDir));// ---------- чат ----------
+ipcMain.handle("bait:open-log", () => shell.openPath(config.logsDir));
+
+// ---------- модель ----------
+const MIN_MODEL_BYTES = 300 * 1024 * 1024; // меньше — файл битый или недокачан
+
+function fmtMb(bytes) {
+  return (bytes / 1024 / 1024).toFixed(0) + " МБ";
+}
+
+async function ensureModel() {
+  try {
+    const st = fs.existsSync(config.modelPath) ? fs.statSync(config.modelPath) : null;
+    if (st && st.size >= MIN_MODEL_BYTES) return;
+    if (st) pushLog(`файл модели слишком маленький (${fmtMb(st.size)}), качаю заново`);
+  } catch (e) {
+    pushLog("проверка модели: " + e.message);
+  }
+
+  push({ step: "download", text: "скачиваю модель (это один раз)", pct: 0, mbps: 0 });
+  pushLog("скачиваю модель: " + config.modelUrl);
+  await download(config.modelUrl, config.modelPath, ({ got, total, pct, speed }) => {
+    push({
+      step: "download",
+      text: `скачиваю модель ${pct.toFixed(0)}%`,
+      pct,
+      mbps: speed / 1024 / 1024,
+      gotText: total ? `${fmtMb(got)} из ${fmtMb(total)}` : fmtMb(got),
+    });
+  });
+  const size = fs.statSync(config.modelPath).size;
+  if (size < MIN_MODEL_BYTES) throw new Error("модель скачалась не полностью (" + fmtMb(size) + ")");
+  pushLog(`модель готова: ${fmtMb(size)}`);
+  push({ pct: 100 });
+}
+
+// ---------- чат ----------
 let history = [];
 let busy = false;
 let aborter = null;
