@@ -38,6 +38,20 @@ const config = {
   enginePort: Number(process.env.BAIT_ENGINE_PORT || 11435),
   proxyPort: Number(process.env.BAIT_PROXY_PORT || 11436),
   modelAlias: "qwen3-1.7b",
+  // ---------- голос ----------
+  pythonExe: process.env.BAIT_PYTHON || "py",
+  // stt.py — распознавание речи (Vosk). В разработке берём рабочий из opencode,
+  // в собранном виде — копия в {корень}\voice\stt.py.
+  sttScript:
+    process.env.BAIT_STT ||
+    (packaged
+      ? path.join(ROOT, "voice", "stt.py")
+      : path.join(os.homedir(), ".config", "opencode", "plugins", "voice", "stt.py")),
+  // пусто = stt.py сам выберет модель (~/.config/opencode/vosk-model-*)
+  sttModel: process.env.BAIT_STT_MODEL || "",
+  voiceName: process.env.BAIT_VOICE_NAME || "Microsoft Irina Desktop",
+  voiceRate: Number(process.env.BAIT_VOICE_RATE || 0),
+  settingsPath: path.join(ROOT, "data", "settings.json"),
   ctx: Number(process.env.BAIT_CTX || 16384),
   healthTimeoutMs: 180000,
   warmupTimeoutMs: 180000,

@@ -5,6 +5,7 @@ const fs = require("fs");
 const { config, ensureDirs } = require("./config");
 const { Engine } = require("./engine");
 const agent = require("./agent");
+const voice = require("./voice");
 const { download } = require("./download");
 
 let win = null;
@@ -74,6 +75,8 @@ async function boot() {
   try {
     push({ step: "engine", text: "проверяю модель" });
     await ensureModel();
+    // распознавание речи грузит Vosk-модель около минуты — пусть греется фоном
+    voice.startServer(config, (l) => pushLog(l));
     push({ step: "engine", text: "ищу свободный порт" });
     const port = await engine.startEngine();
     push({ port });
@@ -141,6 +144,34 @@ async function ensureModel() {
 let history = [];
 let busy = false;
 let aborter = null;
+const settings = loadSettings();
+
+function loadSettings() {
+  const base = { voiceOn: false, voiceName: config.voiceName, voiceRate: config.voiceRate };
+  try {
+    const raw = fs.readFileSync(config.settingsPath, "utf8");
+    return { ...base, ...JSON.parse(raw) };
+  } catch {
+    return base;
+  }
+}
+
+function saveSettings() {
+  try {
+    fs.writeFileSync(config.settingsPath, JSON.stringify(settings, null, 2), "utf8");
+  } catch (e) {
+    pushLog("настройки не сохранились: " + e.message);
+  }
+}
+
+function lastAnswer() {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (m.role === "assistant" && m.content && !m.tool_calls) return m.content;
+    if (m.role === "assistant" && m.content && !(m.tool_calls || []).length) return m.content;
+  }
+  return "";
+}
 
 function sendChat(e, ev) {
   if (!e.sender.isDestroyed()) e.sender.send("bait:chat-event", ev);
@@ -168,6 +199,10 @@ ipcMain.on("bait:chat", async (e, text) => {
       signal: aborter.signal,
     });
     sendChat(e, { type: "done" });
+    if (settings.voiceOn) {
+      const answer = lastAnswer();
+      if (answer) voice.speak({ ...config, ...settings }, answer, (ev) => sendChat(e, ev));
+    }
   } catch (err) {
     const msg = String(err.message || err);
     sendChat(e, { type: "error", text: msg === "остановлено" ? "остановлено" : msg });
@@ -181,6 +216,42 @@ ipcMain.on("bait:chat", async (e, text) => {
 
 ipcMain.on("bait:stop", () => {
   if (aborter) aborter.abort();
+  voice.stopSpeak();
+});
+
+// ---------- голос ----------
+ipcMain.handle("bait:voice-listen", async (e) => {
+  if (state.step !== "ready") return { ok: false, text: "", error: "движок ещё не готов" };
+  if (busy) return { ok: false, text: "", error: "подожди, я ещё отвечаю" };
+  const text = await voice.listen(config, (ev) => sendChat(e, { ...ev, type: "voice", kind: ev.type }));
+  return { ok: !!text, text, error: text ? null : "не расслышал" };
+});
+
+ipcMain.handle("bait:voice-cancel", () => {
+  voice.cancelListen();
+  return true;
+});
+
+ipcMain.handle("bait:voice-stop", () => {
+  voice.stopSpeak();
+  return true;
+});
+
+ipcMain.handle("bait:voice-speak", (e, text) => {
+  voice.speak({ ...config, ...settings }, String(text || ""), (ev) => sendChat(e, ev));
+  return true;
+});
+
+ipcMain.handle("bait:settings-get", () => ({ voiceOn: settings.voiceOn, voiceName: settings.voiceName, voiceRate: settings.voiceRate }));
+
+ipcMain.handle("bait:settings-set", (_e, patch) => {
+  if (patch && typeof patch === "object") {
+    if (typeof patch.voiceOn === "boolean") settings.voiceOn = patch.voiceOn;
+    if (typeof patch.voiceName === "string") settings.voiceName = patch.voiceName;
+    if (Number.isFinite(patch.voiceRate)) settings.voiceRate = Math.max(-10, Math.min(10, patch.voiceRate));
+    saveSettings();
+  }
+  return { voiceOn: settings.voiceOn, voiceName: settings.voiceName, voiceRate: settings.voiceRate };
 });
 
 ipcMain.handle("bait:new-chat", () => {
@@ -199,6 +270,9 @@ ipcMain.handle("bait:quit", async () => {
 });
 
 async function shutdown() {
+  try {
+    voice.stop();
+  } catch {}
   try {
     if (engine) await engine.stop();
   } catch {}

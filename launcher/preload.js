@@ -12,4 +12,11 @@ contextBridge.exposeInMainWorld("bait", {
   stop: () => ipcRenderer.send("bait:stop"),
   newChat: () => ipcRenderer.invoke("bait:new-chat"),
   onChat: (cb) => ipcRenderer.on("bait:chat-event", (_e, ev) => cb(ev)),
+  // голос
+  voiceListen: () => ipcRenderer.invoke("bait:voice-listen"),
+  voiceCancel: () => ipcRenderer.invoke("bait:voice-cancel"),
+  voiceStop: () => ipcRenderer.invoke("bait:voice-stop"),
+  voiceSpeak: (text) => ipcRenderer.invoke("bait:voice-speak", text),
+  settingsGet: () => ipcRenderer.invoke("bait:settings-get"),
+  settingsSet: (patch) => ipcRenderer.invoke("bait:settings-set", patch),
 });

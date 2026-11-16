@@ -6,12 +6,14 @@ const inputEl = document.getElementById("input");
 const sendBtn = document.getElementById("send");
 const stopBtn = document.getElementById("stop");
 const progressEl = document.getElementById("progress");
+const micBtn = document.getElementById("mic");
 const pbar = document.getElementById("pbar");
 const pmsg = document.getElementById("pmsg");
 const pspeed = document.getElementById("pspeed");
 
 let busy = false;
 let engineReady = false;
+let micBusy = false;
 let botEl = null;
 let hasMessages = false;
 
@@ -81,6 +83,7 @@ function updateButtons() {
   sendBtn.disabled = busy || !engineReady;
   stopBtn.style.display = busy ? "inline-block" : "none";
   sendBtn.style.display = busy ? "none" : "inline-block";
+  micBtn.disabled = !engineReady;
 }
 
 function send() {
@@ -130,6 +133,21 @@ window.bait.onChat((ev) => {
     botEl = null;
     return;
   }
+  if (ev.type === "voice") {
+    if (ev.kind === "listening") stateEl.textContent = "слушаю…";
+    else if (ev.kind === "done") stateEl.textContent = "готов";
+    else if (ev.kind === "error" && ev.text && ev.text !== "ничего не расслышал") stateEl.textContent = ev.text;
+    return;
+  }
+  if (ev.type === "speak_start") {
+    stateEl.dataset.base = stateEl.textContent;
+    stateEl.textContent = "говорю…";
+    return;
+  }
+  if (ev.type === "speak_end") {
+    if (stateEl.dataset.base) stateEl.textContent = stateEl.dataset.base;
+    return;
+  }
 });
 
 window.bait.onState(setState);
@@ -137,7 +155,11 @@ window.bait.getState().then(setState);
 
 // ---------- ввод ----------
 sendBtn.onclick = send;
-stopBtn.onclick = () => window.bait.stop();
+stopBtn.onclick = () => {
+  window.bait.stop();
+  window.bait.voiceStop();
+  if (micBusy) window.bait.voiceCancel();
+};
 inputEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
@@ -163,6 +185,54 @@ document.getElementById("newChat").onclick = async () => {
 };
 document.getElementById("openLog").onclick = () => window.bait.openLog();
 document.getElementById("quit").onclick = () => window.bait.quit();
-document.getElementById("mic").onclick = () => {
-  addMsg("bot", "Голосовой ввод подключу на следующем шаге (А3.1): нужен Vosk и кнопка-микрофон.");
+document.getElementById("mic").onclick = async () => {
+  if (micBusy) {
+    await window.bait.voiceCancel();
+    return;
+  }
+  if (busy) {
+    addMsg("bot", "Подожди, я ещё отвечаю — потом нажми «Голос».");
+    return;
+  }
+  micBusy = true;
+  micBtn.classList.add("rec");
+  micBtn.textContent = "Слушаю…";
+  try {
+    const r = await window.bait.voiceListen();
+    if (r && r.text) {
+      inputEl.value = r.text;
+      send();
+    } else if (r && r.error && r.error !== "не расслышал") {
+      addMsg("bot", "Голос: " + r.error);
+    }
+  } finally {
+    micBusy = false;
+    micBtn.classList.remove("rec");
+    micBtn.textContent = "Голос";
+    if (engineReady) stateEl.textContent = "готов";
+  }
 };
+
+// ---------- озвучка ----------
+const ttsBtn = document.getElementById("tts");
+let voiceOn = false;
+
+function paintTts() {
+  ttsBtn.classList.toggle("on", voiceOn);
+  ttsBtn.title = voiceOn ? "озвучка включена — нажми, чтобы выключить" : "читать ответы вслух";
+}
+
+window.bait.settingsGet().then((s) => {
+  voiceOn = !!(s && s.voiceOn);
+  paintTts();
+});
+
+ttsBtn.onclick = async () => {
+  voiceOn = !voiceOn;
+  paintTts();
+  const s = await window.bait.settingsSet({ voiceOn });
+  voiceOn = !!s.voiceOn;
+  paintTts();
+  if (!voiceOn) window.bait.voiceStop();
+};
+
