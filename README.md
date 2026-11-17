@@ -10,8 +10,9 @@
 - **А2. Лаунчер** — `Bait.exe` (Electron): свободный порт → спавн движка → `/health` → прогрев →
   прокси → окно. Автоперезапуск до 3 раз, чистый выход без висящих процессов.
 - **А3. Чат** — своё окно: стриминг ответа, вызовы инструментов, «Новый чат», «Стоп».
-  Инструменты: `get_time`, `bite_search` (память), `crypto_prices`, `crypto_news`.
-- **А4. Дистрибутив и установщик** — `dist\Bait` (1744 МБ) + `dist\Bait-Setup-0.1.0.exe` (508 МБ):
+  Инструменты: `get_time`, `bite_search` (память), `crypto_prices`, `crypto_news`,
+  `univer_sheet` / `univer_doc` / `univer_read` (Excel, Word, чтение таблиц).
+- **А4. Дистрибутив и установщик** — `dist\Bait` (2155 МБ) + `dist\Bait-Setup-0.1.0.exe` (566 МБ):
   x64-only, Windows 10+, установка per-user в `%LOCALAPPDATA%\Bait`, ярлыки, деинсталлятор.
   Модель качается при первом запуске с прогресс-баром (докачка поддержана).
 - **А3.1. Голос** — кнопка «Голос» (Vosk-сервис `launcher/voice/bait-stt.py`) и озвучка ответов
@@ -40,11 +41,12 @@ launcher\config.js    пути, порты, флаги движка, modelUrl
 launcher\engine.js    менеджер процессов (порт, health, прогрев, прокси, taskkill)
 launcher\agent.js     свой агентный цикл: SSE-стриминг + вызовы инструментов
 launcher\download.js  скачивание модели с докачкой и прогрессом
-launcher\tools\       инструменты (обычные функции Node)
+launcher\tools\       инструменты (обычные функции Node), univer.js — Excel/Word/чтение
 launcher\main.js      Electron: окно, IPC, состояние, перезапуск, ensureModel()
 launcher\ui\          окно чата (CSP: только внешний app.js!)
 launcher\voice\       bait-stt.py (Vosk-сервис) и speak.ps1 (озвучка SAPI)
 voice-runtime\        автономный Python + vosk + модель small-ru (188 МБ, в git не кладём)
+univer\univer-cli\    офисный движок для xlsx/docx (410 МБ, кладётся при сборке из ~\Programs\node)
 engine\               llama-server.exe + dll (в git не кладём)
 models\               qwen3-1.7b-q4km.gguf (в git не кладём, качается при первом запуске)
 app\proxy.mjs         прокси, режим BAIT_ENGINE=llamacpp

@@ -62,6 +62,15 @@ const config = {
   voiceName: process.env.BAIT_VOICE_NAME || "Microsoft Irina Desktop",
   voiceRate: Number(process.env.BAIT_VOICE_RATE || 0),
   settingsPath: path.join(ROOT, "data", "settings.json"),
+  // ---------- офис (univer-cli) ----------
+  // В разработке берём глобально установленный univer-cli, в поставке — копию в {корень}\univer.
+  univerCli:
+    process.env.BAIT_UNIVER ||
+    (packaged
+      ? path.join(ROOT, "univer", "univer-cli", "dist", "bin.js")
+      : path.join(os.homedir(), "Programs", "node", "node_modules", "univer-cli", "dist", "bin.js")),
+  outDir: process.env.BAIT_OFFICE_DIR || path.join(os.homedir(), "Documents", "Office"),
+  workDir: path.join(os.homedir(), "AppData", "Local", "univer-work"),
   ctx: Number(process.env.BAIT_CTX || 16384),
   healthTimeoutMs: 180000,
   warmupTimeoutMs: 180000,

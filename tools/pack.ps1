@@ -66,6 +66,15 @@ if (Test-Path $voiceSrc) {
   Write-Host "   WARN voice-runtime not found - voice will need system python"
 }
 
+Write-Host "6c/7 copy office (univer-cli)"
+$univerSrc = Join-Path $env:USERPROFILE "Programs\node\node_modules\univer-cli"
+if (Test-Path (Join-Path $univerSrc "dist\bin.js")) {
+  $univerDst = Join-Path $dist "univer\univer-cli"
+  robocopy $univerSrc $univerDst /E /NFL /NDL /NJH /NJS /NP | Out-Null
+} else {
+  Write-Host "   WARN univer-cli not found - office tools will not work"
+}
+
 Write-Host "7/7 summary"
 $size = (Get-ChildItem $dist -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
 Write-Host ("   dist: {0:N0} MB" -f $size)

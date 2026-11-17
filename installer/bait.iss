@@ -52,6 +52,7 @@ Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignorever
 Source: "{#SourceDir}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\voice-runtime\*"; DestDir: "{app}\voice-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc"
+Source: "{#SourceDir}\univer\*"; DestDir: "{app}\univer"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Dirs]
@@ -73,6 +74,7 @@ Filename: "{app}\Bait.exe"; Description: "Запустить {#AppName}"; Flags:
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\db"
 Type: filesandordirs; Name: "{app}\voice-runtime"
+Type: filesandordirs; Name: "{app}\univer"
 Type: files; Name: "{app}\models\*.gguf"
 Type: files; Name: "{app}\models\*.part"
 
@@ -121,13 +123,13 @@ begin
   Result := True;
   if CurPageID = wpSelectDir then
   begin
-    need := Int64(4) * 1024 * 1024 * 1024; { 4 ГБ: движок + модель }
+    need := Int64(6) * 1024 * 1024 * 1024; { 6 ГБ: программа, движок, офис и модель }
     if GetSpaceOnDisk64(WizardDirValue, FreeBytes, TotalBytes) then
     begin
       if FreeBytes < need then
       begin
         MsgBox('На диске недостаточно места.' + #13#10 +
-               'Нужно минимум 4 ГБ (программа, движок и модель).' + #13#10 +
+               'Нужно минимум 6 ГБ (программа, движок, офисные инструменты и модель).' + #13#10 +
                'Свободно: ' + IntToStr(FreeBytes div (1024 * 1024)) + ' МБ.', mbError, MB_OK);
         Result := False;
       end;

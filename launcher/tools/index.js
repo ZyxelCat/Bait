@@ -51,6 +51,8 @@ function walk(dir, out = [], depth = 0) {
 }
 
 // ---------- инструменты ----------
+const univer = require("./univer");
+
 const TOOLS = [
   {
     name: "get_time",
@@ -151,6 +153,7 @@ const TOOLS = [
         .join("\n");
     },
   },
+  ...univer.TOOLS,
 ];
 
 function schemas() {
