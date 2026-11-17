@@ -248,6 +248,8 @@ ipcMain.handle("bait:voice-speak", (e, text) => {
   return true;
 });
 
+ipcMain.handle("bait:voices", () => voice.voiceChoices());
+
 ipcMain.handle("bait:settings-get", () => ({ voiceOn: settings.voiceOn, voiceName: settings.voiceName, voiceRate: settings.voiceRate }));
 
 ipcMain.handle("bait:settings-set", (_e, patch) => {

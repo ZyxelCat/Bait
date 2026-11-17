@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("bait", {
   voiceCancel: () => ipcRenderer.invoke("bait:voice-cancel"),
   voiceStop: () => ipcRenderer.invoke("bait:voice-stop"),
   voiceSpeak: (text) => ipcRenderer.invoke("bait:voice-speak", text),
+  voicesList: () => ipcRenderer.invoke("bait:voices"),
   settingsGet: () => ipcRenderer.invoke("bait:settings-get"),
   settingsSet: (patch) => ipcRenderer.invoke("bait:settings-set", patch),
 });

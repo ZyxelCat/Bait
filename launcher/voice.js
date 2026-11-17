@@ -9,6 +9,9 @@ const os = require("os");
 const path = require("path");
 
 const SPEAK_SCRIPT = path.join(__dirname, "voice", "speak.ps1");
+const VOICES_SCRIPT = path.join(__dirname, "voice", "voices.ps1");
+const PLAY_SCRIPT = path.join(__dirname, "voice", "play.ps1");
+const SILERO_SCRIPT = path.join(__dirname, "voice", "silero_speak.py");
 const STT_SCRIPT = path.join(__dirname, "voice", "bait-stt.py");
 
 function pythonArgs(cfg, script, extra) {
@@ -205,7 +208,8 @@ function cancelListen() {
 }
 
 // ---------- озвучка ----------
-let speakProc = null;
+let speakJobs = new Set();
+let speakGen = 0;
 
 function tmpFile(name) {
   return path.join(os.tmpdir(), "bait-" + name + "-" + process.pid);
@@ -224,18 +228,199 @@ function cleanForSpeech(text) {
   return t;
 }
 
+// ---------- числа словами (нейроголос Silero не читает цифры) ----------
+const RU_ONES_M = ["", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять"];
+const RU_ONES_F = ["", "одна", "две", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять"];
+const RU_TEENS = [
+  "десять",
+  "одиннадцать",
+  "двенадцать",
+  "тринадцать",
+  "четырнадцать",
+  "пятнадцать",
+  "шестнадцать",
+  "семнадцать",
+  "восемнадцать",
+  "девятнадцать",
+];
+const RU_TENS = ["", "", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто"];
+const RU_HUNDREDS = ["", "сто", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот", "девятьсот"];
+const RU_MONTHS = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+];
+
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b >= 2 && b <= 4) return few;
+  return many;
+}
+
+function triad(n, female) {
+  const out = [];
+  const h = Math.floor(n / 100);
+  const rest = n % 100;
+  if (h) out.push(RU_HUNDREDS[h]);
+  if (rest >= 10 && rest < 20) {
+    out.push(RU_TEENS[rest - 10]);
+  } else {
+    const t = Math.floor(rest / 10);
+    const o = rest % 10;
+    if (t) out.push(RU_TENS[t]);
+    if (o) out.push((female ? RU_ONES_F : RU_ONES_M)[o]);
+  }
+  return out.join(" ");
+}
+
+function numToWords(n) {
+  const neg = n < 0;
+  let v = Math.abs(Math.floor(n));
+  if (v === 0) return "ноль";
+  if (v >= 1e12) return String(n);
+  const out = [];
+  const groups = [
+    { size: 1e9, names: ["миллиард", "миллиарда", "миллиардов"], female: false },
+    { size: 1e6, names: ["миллион", "миллиона", "миллионов"], female: false },
+    { size: 1e3, names: ["тысяча", "тысячи", "тысяч"], female: true },
+  ];
+  for (const g of groups) {
+    const k = Math.floor(v / g.size);
+    v %= g.size;
+    if (!k) continue;
+    out.push((triad(k, g.female) + " " + plural(k, g.names[0], g.names[1], g.names[2])).trim());
+  }
+  if (v) out.push(triad(v, false));
+  const words = out.join(" ").replace(/\s+/g, " ").trim();
+  return neg ? "минус " + words : words;
+}
+
+function numWordsSmart(raw) {
+  const s = String(raw).replace(/\s/g, "").replace(",", ".");
+  const n = Number(s);
+  if (!isFinite(n) || Math.abs(n) >= 1e12) return String(raw);
+  if (Number.isInteger(n)) return numToWords(n);
+  const parts = s.split(".");
+  const frac = (parts[1] || "").split("").map((d) => numToWords(Number(d))).join(" ");
+  return numToWords(Number(parts[0])) + " запятая " + frac;
+}
+
+/**
+ * Переводит цифры, время, проценты и даты в слова: нейроголос Silero цифры не читает.
+ */
+function numbersToWords(text) {
+  let t = String(text || "");
+  // даты дд.мм.гггг
+  t = t.replace(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, (m, d, mo, y) => {
+    const mi = Number(mo);
+    if (mi < 1 || mi > 12) return m;
+    return " " + d + " " + RU_MONTHS[mi - 1] + " " + y + " ";
+  });
+  // даты гггг-мм-дд
+  t = t.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => {
+    const mi = Number(mo);
+    if (mi < 1 || mi > 12) return m;
+    return " " + Number(d) + " " + RU_MONTHS[mi - 1] + " " + y + " ";
+  });
+  // разряды: «1 107 409», «63,000» — убираем разделители, оставляем целое число
+  t = t.replace(/\b\d{1,3}(?:[ \u00a0]\d{3})+\b/g, (m) => m.replace(/[ \u00a0]/g, ""));
+  t = t.replace(/\b\d{1,3}(?:,\d{3})+\b/g, (m) => m.replace(/,/g, ""));
+  // знаки валют: «$63000» → «63000 долларов», «1 107 ₽» → «1 107 рублей»
+  const NUM = "(\\d+(?:[.,]\\d+)?)";
+  const CUR = [
+    ["\\$", "долларов"],
+    ["€", "евро"],
+    ["₽", "рублей"],
+    ["£", "фунтов"],
+    ["¥", "иен"],
+  ];
+  for (const [sym, word] of CUR) {
+    t = t.replace(new RegExp(sym + "\\s*" + NUM, "g"), (m, num) => " " + num + " " + word + " ");
+    t = t.replace(new RegExp(NUM + "\\s*" + sym, "g"), (m, num) => " " + num + " " + word + " ");
+  }
+  t = t.replace(/[₴₸₼₩₹]/g, " ");
+  t = t.replace(/[$€₽£¥]/g, " ");
+  // время чч:мм[:сс]
+  t = t.replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (m, h, mi, s) => {
+    let out = numToWords(Number(h)) + " " + numToWords(Number(mi));
+    if (s) out += " " + numToWords(Number(s));
+    return " " + out + " ";
+  });
+  // проценты
+  t = t.replace(/(-?\d+(?:[.,]\d+)?)\s*%/g, (m, num) => {
+    const n = Number(String(num).replace(",", "."));
+    const words = numWordsSmart(num);
+    const p = Number.isInteger(n) ? plural(n, "процент", "процента", "процентов") : "процента";
+    return " " + words + " " + p + " ";
+  });
+  // обычные числа
+  t = t.replace(/-?\d+(?:[.,]\d+)?/g, (m) => " " + numWordsSmart(m) + " ");
+  // лишние символы
+  t = t.replace(/[№#]/g, " ");
+  t = t.replace(/\+/g, " плюс ");
+  t = t.replace(/[()\[\]]/g, " ");
+  t = t.replace(/\s+([,.;:!?])/g, "$1");
+  return t.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Список системных голосов SAPI (для выбора в окне).
+ */
+function listVoices() {
+  return new Promise((resolve) => {
+    const script = fs.existsSync(VOICES_SCRIPT) ? VOICES_SCRIPT : "";
+    if (!script) return resolve([]);
+    execFile(
+      "powershell",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script],
+      { windowsHide: true, timeout: 20000, encoding: "utf8" },
+      (err, stdout) => {
+        if (err) return resolve([]);
+        try {
+          const j = JSON.parse(String(stdout || "").trim());
+          const list = Array.isArray(j) ? j : [j];
+          resolve(list.map((x) => String(x)).filter(Boolean));
+        } catch {
+          resolve([]);
+        }
+      },
+    );
+  });
+}
+
 function stopSpeak() {
-  if (!speakProc) return;
-  const pid = speakProc.pid;
-  speakProc = null;
-  execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => {});
+  speakGen++;
+  for (const p of speakJobs) {
+    try {
+      execFile("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true }, () => {});
+    } catch {}
+  }
+  speakJobs.clear();
 }
 
 function speak(cfg, text, onEvent) {
   const clean = cleanForSpeech(text);
   if (!clean || clean.length < 2) return;
   stopSpeak();
+  const gen = speakGen;
+  const who = String(cfg.voiceName || "");
+  if (who.startsWith("silero:")) return speakSilero(cfg, who.slice(7), clean, onEvent, gen);
+  return speakSapi(cfg, clean, onEvent);
+}
 
+function speakSapi(cfg, clean, onEvent) {
   const file = tmpFile("say") + ".txt";
   try {
     fs.writeFileSync(file, clean, "utf8");
@@ -261,10 +446,10 @@ function speak(cfg, text, onEvent) {
     if (onEvent) onEvent({ type: "error", text: "озвучка: " + e.message });
     return;
   }
-  speakProc = proc;
+  speakJobs.add(proc);
   if (onEvent) onEvent({ type: "speak_start" });
   proc.on("exit", () => {
-    if (speakProc === proc) speakProc = null;
+    speakJobs.delete(proc);
     try {
       fs.unlinkSync(file);
     } catch {}
@@ -272,8 +457,225 @@ function speak(cfg, text, onEvent) {
   });
 }
 
+// ---------- нейроголос Silero (сервис на своём Python + torch) ----------
+const silero = {
+  proc: null,
+  ready: false,
+  starting: null,
+  buffer: "",
+  pending: null,
+  speakers: [],
+};
+
+function sileroHub(cfg) {
+  const root = cfg.voiceRuntime || path.join(__dirname, "..", "voice-runtime");
+  const p = path.join(root, "silero", "hub");
+  return fs.existsSync(p) ? p : "";
+}
+
+function sileroOnLine(line) {
+  let j;
+  try {
+    j = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (j.ready === true) {
+    silero.ready = true;
+    silero.speakers = Array.isArray(j.speakers) ? j.speakers : [];
+    if (silero.starting) {
+      silero.starting.resolve(true);
+      silero.starting = null;
+    }
+    return;
+  }
+  if (j.ready === false) {
+    if (silero.starting) {
+      silero.starting.resolve(false);
+      silero.starting = null;
+    }
+    return;
+  }
+  const p = silero.pending;
+  if (p) {
+    silero.pending = null;
+    clearTimeout(p.timer);
+    p.resolve(j);
+  }
+}
+
+function startSilero(cfg) {
+  if (silero.proc) return Promise.resolve(silero.ready);
+  if (silero.starting) return silero.starting.promise;
+
+  let resolveFn;
+  const promise = new Promise((r) => (resolveFn = r));
+  silero.starting = { resolve: resolveFn, promise };
+
+  if (!fs.existsSync(SILERO_SCRIPT)) {
+    silero.starting = null;
+    resolveFn(false);
+    return promise;
+  }
+
+  const extra = ["--serve"];
+  const hub = sileroHub(cfg);
+  if (hub) extra.push("--hub", hub);
+
+  let proc;
+  try {
+    proc = spawn(cfg.pythonExe, pythonArgs(cfg, SILERO_SCRIPT, extra), { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  } catch {
+    silero.starting = null;
+    resolveFn(false);
+    return promise;
+  }
+  silero.proc = proc;
+  silero.ready = false;
+  silero.buffer = "";
+
+  proc.stdout.on("data", (c) => {
+    silero.buffer += c.toString("utf8");
+    let idx;
+    while ((idx = silero.buffer.indexOf("\n")) >= 0) {
+      const line = silero.buffer.slice(0, idx).trim();
+      silero.buffer = silero.buffer.slice(idx + 1);
+      if (line) sileroOnLine(line);
+    }
+  });
+  proc.stderr.on("data", () => {});
+  proc.on("exit", () => {
+    silero.proc = null;
+    silero.ready = false;
+    silero.speakers = [];
+    if (silero.starting) {
+      silero.starting.resolve(false);
+      silero.starting = null;
+    }
+    const p = silero.pending;
+    if (p) {
+      silero.pending = null;
+      clearTimeout(p.timer);
+      p.resolve(null);
+    }
+  });
+
+  const guard = setTimeout(() => {
+    if (!silero.ready && silero.starting) {
+      silero.starting.resolve(false);
+      silero.starting = null;
+    }
+  }, 90000);
+  promise.finally(() => clearTimeout(guard));
+
+  return promise;
+}
+
+function sileroSay(cfg, text, speaker) {
+  return startSilero(cfg).then((ok) => {
+    if (!ok || !silero.proc) return null;
+    const out = tmpFile("tts-" + Date.now()) + ".wav";
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (silero.pending) {
+          silero.pending = null;
+          resolve(null);
+        }
+      }, 90000);
+      silero.pending = {
+        timer,
+        resolve: (j) => resolve(j && j.ok ? out : null),
+      };
+      try {
+        silero.proc.stdin.write(JSON.stringify({ text, out, speaker }) + "\n");
+      } catch {
+        silero.pending = null;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    });
+  });
+}
+
+async function speakSilero(cfg, speaker, clean, onEvent, gen) {
+  if (onEvent) onEvent({ type: "speak_start" });
+  // Silero не читает цифры («12:34» вообще даёт пустой wav) — переводим их в слова
+  const sayText = numbersToWords(clean) || clean;
+  let wav = null;
+  try {
+    wav = await sileroSay(cfg, sayText, speaker);
+  } catch {
+    wav = null;
+  }
+  if (gen !== speakGen) {
+    if (wav) {
+      try {
+        fs.unlinkSync(wav);
+      } catch {}
+    }
+    return; // озвучку отменили
+  }
+  if (!wav) {
+    if (onEvent) onEvent({ type: "speak_end" });
+    // нейроголос не смог — читаем системным, чтобы ответ не остался без звука
+    speakSapi(cfg, clean, onEvent);
+    return;
+  }
+  playWav(wav, onEvent);
+}
+
+function playWav(file, onEvent) {
+  let proc;
+  try {
+    proc = spawn(
+      "powershell",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", PLAY_SCRIPT, "-Path", file],
+      { windowsHide: true, stdio: "ignore" },
+    );
+  } catch {
+    if (onEvent) onEvent({ type: "speak_end" });
+    return;
+  }
+  speakJobs.add(proc);
+  proc.on("exit", () => {
+    speakJobs.delete(proc);
+    try {
+      fs.unlinkSync(file);
+    } catch {}
+    if (onEvent) onEvent({ type: "speak_end" });
+  });
+}
+
+// ---------- список голосов для окна ----------
+const SILERO_CHOICES = [
+  { value: "silero:eugene", title: "Евгений (нейро)" },
+  { value: "silero:aidar", title: "Айдар (нейро)" },
+  { value: "silero:baya", title: "Бая (нейро)" },
+  { value: "silero:kseniya", title: "Ксения (нейро)" },
+];
+
+async function voiceChoices() {
+  const system = await listVoices();
+  const out = SILERO_CHOICES.slice();
+  for (const name of system) out.push({ value: name, title: name });
+  return out;
+}
+
 function stop() {
   stopSpeak();
+  if (silero.proc) {
+    try {
+      silero.proc.stdin.write(JSON.stringify({ quit: true }) + "\n");
+    } catch {}
+    const pid = silero.proc.pid;
+    setTimeout(() => {
+      if (silero.proc && silero.proc.pid === pid) {
+        try {
+          silero.proc.kill();
+        } catch {}
+      }
+    }, 1500);
+  }
   if (stt.proc) {
     sttSend("quit");
     const pid = stt.proc.pid;
@@ -287,4 +689,15 @@ function stop() {
   }
 }
 
-module.exports = { listen, cancelListen, speak, stop, stopSpeak, startServer, cleanForSpeech };
+module.exports = {
+  listen,
+  cancelListen,
+  speak,
+  stop,
+  stopSpeak,
+  startServer,
+  cleanForSpeech,
+  listVoices,
+  voiceChoices,
+  numbersToWords,
+};

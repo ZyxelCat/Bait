@@ -75,6 +75,7 @@ Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\db"
 Type: filesandordirs; Name: "{app}\voice-runtime"
 Type: filesandordirs; Name: "{app}\univer"
+Type: filesandordirs; Name: "{app}\data"
 Type: files; Name: "{app}\models\*.gguf"
 Type: files; Name: "{app}\models\*.part"
 

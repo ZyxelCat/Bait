@@ -362,6 +362,89 @@ document.getElementById("mic").onclick = async () => {
   }
 };
 
+// ---------- выбор голоса и скорости ----------
+const voicePanel = document.getElementById("voicePanel");
+const voiceCfgBtn = document.getElementById("voiceCfg");
+const voiceSel = document.getElementById("voiceSel");
+const rateRange = document.getElementById("rateRange");
+const rateVal = document.getElementById("rateVal");
+const rateRow = document.getElementById("rateRow");
+const voiceNote = document.getElementById("voiceNote");
+let voicesLoaded = false;
+
+function syncVoiceNote() {
+  const isSilero = String(voiceSel.value || "").startsWith("silero:");
+  rateRange.disabled = isSilero;
+  rateRow.classList.toggle("dim", isSilero);
+  voiceNote.textContent = isSilero
+    ? "Нейроголос говорит в своём темпе — ползунок скорости к нему не применяется."
+    : "Так Байт читает ответы вслух.";
+}
+
+async function openVoicePanel() {
+  const s = await window.bait.settingsGet();
+  if (!voicesLoaded) {
+    voiceSel.innerHTML = "";
+    const list = await window.bait.voicesList();
+    if (!list || !list.length) {
+      const o = document.createElement("option");
+      o.textContent = "системные голоса не найдены";
+      o.value = "";
+      voiceSel.appendChild(o);
+      voiceSel.disabled = true;
+    } else {
+      for (const item of list) {
+        const value = typeof item === "string" ? item : item.value;
+        const title = typeof item === "string" ? item : item.title || item.value;
+        const o = document.createElement("option");
+        o.value = value;
+        o.textContent = title;
+        voiceSel.appendChild(o);
+      }
+    }
+    voicesLoaded = true;
+  }
+  if (s && s.voiceName) voiceSel.value = s.voiceName;
+  if (!voiceSel.value && voiceSel.options.length) voiceSel.selectedIndex = 0;
+  const rate = Number(s && s.voiceRate) || 0;
+  rateRange.value = String(rate);
+  rateVal.textContent = String(rate);
+  syncVoiceNote();
+  voicePanel.classList.add("on");
+}
+
+voiceCfgBtn.onclick = () => {
+  if (voicePanel.classList.contains("on")) voicePanel.classList.remove("on");
+  else openVoicePanel();
+};
+
+voiceSel.onchange = async () => {
+  syncVoiceNote();
+  await window.bait.settingsSet({ voiceName: voiceSel.value });
+};
+
+rateRange.oninput = () => {
+  rateVal.textContent = rateRange.value;
+};
+
+rateRange.onchange = async () => {
+  rateVal.textContent = rateRange.value;
+  await window.bait.settingsSet({ voiceRate: Number(rateRange.value) });
+};
+
+document.getElementById("voiceTest").onclick = () => {
+  window.bait.voiceSpeak("Так я буду читать ответы. Проверка голоса и скорости.");
+};
+
+document.getElementById("voiceClose").onclick = () => voicePanel.classList.remove("on");
+
+// клик мимо панели её закрывает
+document.addEventListener("mousedown", (e) => {
+  if (!voicePanel.classList.contains("on")) return;
+  if (voicePanel.contains(e.target) || voiceCfgBtn.contains(e.target)) return;
+  voicePanel.classList.remove("on");
+});
+
 // ---------- озвучка ----------
 const ttsBtn = document.getElementById("tts");
 let voiceOn = false;
