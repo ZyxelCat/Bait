@@ -18,6 +18,9 @@
 - **А3.1. Голос** — кнопка «Голос» (Vosk-сервис `launcher/voice/bait-stt.py`) и озвучка ответов
   системным голосом Windows (`launcher/voice/speak.ps1`, переключатель в шапке). Автономно:
   `voice-runtime\` (Python 3.11 embeddable + vosk + sounddevice + модель small-ru) в установщике.
+- **А3.3. Окно по-человечески** — ответы рисуются как markdown (заголовки, списки, жирный,
+  блоки кода с подсветкой JS/Python), у каждого ответа кнопка «▶ прослушать», ссылки
+  открываются в браузере. Без внешних библиотек (CSP разрешает только свои скрипты).
 
 ## Как запустить
 
@@ -52,7 +55,7 @@ models\               qwen3-1.7b-q4km.gguf (в git не кладём, качае
 app\proxy.mjs         прокси, режим BAIT_ENGINE=llamacpp
 installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait)
 tools\pack.ps1        сборка dist\Bait
-tools\                тесты: e2e-chat.mjs, cdp-ask.mjs, cdp-state.mjs, test-download.mjs
+tools\                тесты: e2e-chat.mjs, cdp-ask.mjs, cdp-state.mjs, cdp-eval.mjs, cdp-shot.mjs
 ```
 
 ## Проверка без «на глаз»

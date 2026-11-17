@@ -106,6 +106,12 @@ async function onCrash(c) {
 
 ipcMain.handle("bait:get-state", () => ({ ...publicState(), log: state.log.slice(-120) }));
 ipcMain.handle("bait:open-log", () => shell.openPath(config.logsDir));
+// ссылки из ответов открываем в обычном браузере, а не внутри окна чата
+ipcMain.handle("bait:open-url", (_e, url) => {
+  const u = String(url || "").trim();
+  if (/^https?:\/\//i.test(u)) shell.openExternal(u);
+  return true;
+});
 
 // ---------- модель ----------
 const MIN_MODEL_BYTES = 300 * 1024 * 1024; // меньше — файл битый или недокачан

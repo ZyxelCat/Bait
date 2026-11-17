@@ -15,6 +15,7 @@ let busy = false;
 let engineReady = false;
 let micBusy = false;
 let botEl = null;
+let botRaw = "";
 let hasMessages = false;
 
 // ---------- статус ----------
@@ -50,10 +51,141 @@ function addMsg(role, text) {
   dropHint();
   const el = document.createElement("div");
   el.className = "msg " + role;
-  el.textContent = text;
+  if (role === "bot") el.innerHTML = mdRender(text);
+  else el.textContent = text;
   chatEl.appendChild(el);
   chatEl.scrollTop = chatEl.scrollHeight;
   return el;
+}
+
+// ---------- markdown без библиотек (CSP запрещает внешние скрипты) ----------
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+const HL_RE =
+  /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`]*`)|(\/\/[^\n]*|#[^\n]*)|(\b\d+(?:\.\d+)?\b)|(\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|class|new|await|async|import|from|export|default|try|catch|finally|throw|def|elif|lambda|pass|raise|with|as|print|True|False|None|true|false|null|undefined|void|and|or|not|in|is|public|private|static|struct|int|str|float|bool)\b)/g;
+
+function hlCode(src) {
+  return esc(src).replace(HL_RE, (m, str, com, num, kw) => {
+    if (str) return '<span class="s">' + str + "</span>";
+    if (com) return '<span class="c">' + com + "</span>";
+    if (num) return '<span class="n">' + num + "</span>";
+    return '<span class="k">' + kw + "</span>";
+  });
+}
+
+function inlineMd(s) {
+  let t = esc(s);
+  t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  t = t.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="#" data-href="$2">$1</a>');
+  return t;
+}
+
+function mdRender(src) {
+  const lines = String(src == null ? "" : src).replace(/\r\n/g, "\n").split("\n");
+  let html = "";
+  let list = "";
+  let para = [];
+  let code = null;
+
+  const closeList = () => {
+    if (list) {
+      html += "</" + list + ">";
+      list = "";
+    }
+  };
+  const flushPara = () => {
+    if (!para.length) return;
+    html += "<p>" + para.map(inlineMd).join("<br>") + "</p>";
+    para = [];
+  };
+
+  for (const line of lines) {
+    if (code) {
+      if (/^\s*```/.test(line)) {
+        const body = code.lines.join("\n");
+        html +=
+          '<pre class="code">' +
+          (code.lang ? '<span class="lang">' + esc(code.lang) + "</span>" : "") +
+          "<code>" + hlCode(body) + "</code></pre>";
+        code = null;
+      } else {
+        code.lines.push(line);
+      }
+      continue;
+    }
+    if (/^\s*```/.test(line)) {
+      flushPara();
+      closeList();
+      code = { lang: line.replace(/^\s*```/, "").trim(), lines: [] };
+      continue;
+    }
+    if (!line.trim()) {
+      flushPara();
+      closeList();
+      continue;
+    }
+    let m;
+    if ((m = /^(#{1,4})\s+(.*)$/.exec(line))) {
+      flushPara();
+      closeList();
+      const lvl = Math.min(m[1].length + 2, 5);
+      html += "<h" + lvl + ">" + inlineMd(m[2]) + "</h" + lvl + ">";
+      continue;
+    }
+    if ((m = /^\s*[-*•]\s+(.*)$/.exec(line))) {
+      flushPara();
+      if (list !== "ul") {
+        closeList();
+        html += "<ul>";
+        list = "ul";
+      }
+      html += "<li>" + inlineMd(m[1]) + "</li>";
+      continue;
+    }
+    if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
+      flushPara();
+      if (list !== "ol") {
+        closeList();
+        html += "<ol>";
+        list = "ol";
+      }
+      html += "<li>" + inlineMd(m[1]) + "</li>";
+      continue;
+    }
+    if (list) closeList();
+    para.push(line.trim());
+  }
+  if (code) html += '<pre class="code"><code>' + hlCode(code.lines.join("\n")) + "</code></pre>";
+  closeList();
+  flushPara();
+  return html;
+}
+
+// чистый текст для озвучки: без разметки и блоков кода
+function plainForSpeech(text) {
+  return String(text == null ? "" : text)
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_#>]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function addSpeakBtn(el, text) {
+  const said = plainForSpeech(text);
+  if (!said) return;
+  const b = document.createElement("button");
+  b.className = "speak";
+  b.type = "button";
+  b.title = "прослушать этот ответ";
+  b.textContent = "▶ прослушать";
+  b.onclick = () => window.bait.voiceSpeak(said);
+  el.appendChild(b);
 }
 
 function addTool(name, args) {
@@ -109,8 +241,10 @@ window.bait.onChat((ev) => {
     if (!botEl) {
       botEl = addMsg("bot", "");
       botEl.classList.add("empty");
+      botRaw = "";
     }
-    botEl.textContent += ev.text;
+    botRaw += ev.text;
+    botEl.innerHTML = mdRender(botRaw);
     botEl.classList.remove("empty");
     chatEl.scrollTop = chatEl.scrollHeight;
     return;
@@ -127,10 +261,16 @@ window.bait.onChat((ev) => {
     const el = addMsg("bot", "Ошибка: " + ev.text);
     el.classList.add("err");
     botEl = null;
+    botRaw = "";
     return;
   }
   if (ev.type === "done") {
+    if (botEl && botRaw.trim()) {
+      botEl.innerHTML = mdRender(botRaw);
+      addSpeakBtn(botEl, botRaw);
+    }
     botEl = null;
+    botRaw = "";
     return;
   }
   if (ev.type === "voice") {
@@ -148,6 +288,14 @@ window.bait.onChat((ev) => {
     if (stateEl.dataset.base) stateEl.textContent = stateEl.dataset.base;
     return;
   }
+});
+
+// ссылки в ответах — в обычный браузер
+chatEl.addEventListener("click", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;
+  if (!a) return;
+  e.preventDefault();
+  window.bait.openUrl(a.dataset.href);
 });
 
 window.bait.onState(setState);
@@ -177,6 +325,7 @@ document.getElementById("newChat").onclick = async () => {
   chatEl.innerHTML = "";
   hasMessages = false;
   botEl = null;
+  botRaw = "";
   const hint = document.createElement("div");
   hint.className = "hint";
   hint.textContent = "Новый чат. Спроси что-нибудь.";

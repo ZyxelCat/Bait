@@ -38,6 +38,32 @@
   .msg.bot { align-self: flex-start; background: #191d24; border: 1px solid #242833; padding: 10px 14px; border-radius: 14px 14px 14px 4px; }
   .msg.bot.empty { color: #8b90a0; }
   .msg.err { border-color: #6b2f2a; background: #241a19; color: #ffb3a8; }
+  .msg.bot { white-space: normal; }
+  .msg.bot p { margin: 0 0 8px; }
+  .msg.bot p:last-child { margin-bottom: 0; }
+  .msg.bot h3, .msg.bot h4, .msg.bot h5 { margin: 10px 0 6px; font-size: 14px; }
+  .msg.bot ul, .msg.bot ol { margin: 4px 0 8px; padding-left: 20px; }
+  .msg.bot li { margin: 2px 0; }
+  .msg.bot code {
+    background: #22262f; border: 1px solid #2c3240; border-radius: 4px; padding: 0 4px;
+    font-family: Consolas, "Courier New", monospace; font-size: 12.5px;
+  }
+  .msg.bot pre.code {
+    position: relative; background: #101317; border: 1px solid #2c3240; border-radius: 8px;
+    padding: 10px 12px; margin: 8px 0; overflow-x: auto;
+  }
+  .msg.bot pre.code code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.45; }
+  .msg.bot pre.code .lang { position: absolute; top: 4px; right: 8px; font-size: 10px; color: #5c6370; }
+  .msg.bot pre.code .k { color: #c792ea; }
+  .msg.bot pre.code .s { color: #a5d6a7; }
+  .msg.bot pre.code .c { color: #6f7787; font-style: italic; }
+  .msg.bot pre.code .n { color: #ffcb6b; }
+  .msg.bot a { color: #8ab4ff; }
+  .msg.bot .speak {
+    display: block; margin: 8px 0 0; background: transparent; border: 1px solid #2c3240; color: #8b90a0;
+    border-radius: 7px; padding: 3px 8px; font-size: 11px; cursor: pointer;
+  }
+  .msg.bot .speak:hover { color: #dfe3ea; border-color: #3d6ee0; }
   .tool { align-self: flex-start; font-size: 12px; color: #8b90a0; border-left: 2px solid #2f5bd0; padding: 1px 0 1px 8px; max-width: 780px; }
   .tool b { color: #a9b6d6; font-weight: 600; }
   .tool .res { color: #6f7787; }
