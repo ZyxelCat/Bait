@@ -147,8 +147,53 @@ function create(file) {
     return out;
   }
 
+  /** Поиск по заголовку и тексту бесед. Возвращает те же поля, что list(), плюс snippet. */
+  function search(query) {
+    const q = String(query || "").toLowerCase().trim();
+    if (!q) return list();
+    const out = [];
+    for (const s of data.sessions) {
+      const inTitle = String(s.title || "").toLowerCase().includes(q);
+      let snippet = "";
+      if (!inTitle) {
+        for (const m of s.messages || []) {
+          const text = String(m.content || "");
+          const at = text.toLowerCase().indexOf(q);
+          if (at >= 0) {
+            const from = Math.max(0, at - 30);
+            snippet = (from > 0 ? "…" : "") + text.slice(from, at + q.length + 40).replace(/\s+/g, " ");
+            break;
+          }
+        }
+      }
+      if (!inTitle && !snippet) continue;
+      out.push({
+        id: s.id,
+        title: s.title,
+        updated: s.updated || 0,
+        count: s.messages.filter((m) => m.role === "user" || (m.role === "assistant" && m.content)).length,
+        snippet,
+      });
+    }
+    return out;
+  }
+
+  /** Беседа как markdown для экспорта. */
+  function toMarkdown(id) {
+    const s = find(id) || current();
+    const lines = ["# " + (s.title || "беседа"), ""];
+    const when = s.updated ? new Date(s.updated).toLocaleString("ru-RU") : "";
+    if (when) lines.push("_обновлена: " + when + "_", "");
+    for (const m of s.messages || []) {
+      if (!m || !m.content) continue;
+      if (m.role === "user") lines.push("**Ты:** " + m.content, "");
+      else if (m.role === "assistant" && !m.tool_calls) lines.push("**Байт:** " + m.content, "");
+    }
+    return lines.join("\n");
+  }
+
   load();
-  return { load, save, current, add, noteUser, setHistory, list, history, open, startNew, remove, visible };
+  return { load, save, current, add, noteUser, setHistory, list, search, toMarkdown, history, open, startNew, remove, visible };
 }
 
 module.exports = { create, titleFrom };

@@ -1,5 +1,5 @@
 // main.js - точка входа Bait.exe (Electron)
-const { app, BrowserWindow, ipcMain, shell, Menu } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog, clipboard } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { config, ensureDirs } = require("./config");
@@ -202,7 +202,13 @@ let aborter = null;
 const settings = loadSettings();
 
 function loadSettings() {
-  const base = { voiceOn: false, voiceName: config.voiceName, voiceRate: config.voiceRate };
+  const base = {
+    voiceOn: false,
+    voiceName: config.voiceName,
+    voiceRate: config.voiceRate,
+    fontSize: 14,
+    updateFeed: "",
+  };
   try {
     const raw = fs.readFileSync(config.settingsPath, "utf8");
     return { ...base, ...JSON.parse(raw) };
@@ -309,22 +315,99 @@ ipcMain.handle("bait:voice-speak", (e, text) => {
 
 ipcMain.handle("bait:voices", () => voice.voiceChoices());
 
-ipcMain.handle("bait:settings-get", () => ({ voiceOn: settings.voiceOn, voiceName: settings.voiceName, voiceRate: settings.voiceRate }));
+ipcMain.handle("bait:settings-get", () => ({
+  voiceOn: settings.voiceOn,
+  voiceName: settings.voiceName,
+  voiceRate: settings.voiceRate,
+  fontSize: settings.fontSize,
+  updateFeed: settings.updateFeed,
+}));
 
 ipcMain.handle("bait:settings-set", (_e, patch) => {
   if (patch && typeof patch === "object") {
     if (typeof patch.voiceOn === "boolean") settings.voiceOn = patch.voiceOn;
     if (typeof patch.voiceName === "string") settings.voiceName = patch.voiceName;
     if (Number.isFinite(patch.voiceRate)) settings.voiceRate = Math.max(-10, Math.min(10, patch.voiceRate));
+    if (Number.isFinite(patch.fontSize)) settings.fontSize = Math.max(11, Math.min(22, Math.round(patch.fontSize)));
+    if (typeof patch.updateFeed === "string") settings.updateFeed = patch.updateFeed.trim().slice(0, 500);
     saveSettings();
   }
-  return { voiceOn: settings.voiceOn, voiceName: settings.voiceName, voiceRate: settings.voiceRate };
+  return {
+    voiceOn: settings.voiceOn,
+    voiceName: settings.voiceName,
+    voiceRate: settings.voiceRate,
+    fontSize: settings.fontSize,
+    updateFeed: settings.updateFeed,
+  };
 });
 
 ipcMain.handle("bait:new-chat", () => {
   history = [];
   sessions.startNew();
   return true;
+});
+
+// ---------- обновления ----------
+const APP_VERSION = app.getVersion();
+
+function parseVer(v) {
+  return String(v || "")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((x) => parseInt(x, 10) || 0);
+}
+
+function isNewer(a, b) {
+  const A = parseVer(a);
+  const B = parseVer(b);
+  for (let i = 0; i < 3; i++) {
+    if ((A[i] || 0) > (B[i] || 0)) return true;
+    if ((A[i] || 0) < (B[i] || 0)) return false;
+  }
+  return false;
+}
+
+async function readFeed(src) {
+  const u = String(src || "").trim();
+  if (!u) return null;
+  if (/^https?:\/\//i.test(u)) {
+    const res = await fetch(u, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  }
+  const file = u.replace(/^file:\/\//i, "");
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+async function checkUpdates() {
+  const feed = settings.updateFeed || "";
+  if (!feed) return { current: APP_VERSION, available: false, reason: "источник обновлений не задан" };
+  try {
+    const j = await readFeed(feed);
+    if (!j || !j.version) return { current: APP_VERSION, available: false, reason: "в источнике нет поля version" };
+    return {
+      current: APP_VERSION,
+      latest: String(j.version),
+      available: isNewer(j.version, APP_VERSION),
+      url: String(j.url || ""),
+      notes: String(j.notes || ""),
+      sha256: String(j.sha256 || ""),
+    };
+  } catch (e) {
+    return { current: APP_VERSION, available: false, error: String(e.message || e) };
+  }
+}
+
+ipcMain.handle("bait:update-check", () => checkUpdates());
+ipcMain.handle("bait:update-version", () => APP_VERSION);
+
+ipcMain.handle("bait:update-open", (_e, url) => {
+  const u = String(url || "").trim();
+  if (/^https?:\/\//i.test(u)) {
+    shell.openExternal(u);
+    return { ok: true };
+  }
+  return { ok: false, error: "ссылка должна начинаться с http" };
 });
 
 // ---------- история бесед ----------
@@ -343,6 +426,37 @@ ipcMain.handle("bait:session-delete", (_e, id) => {
   sessions.remove(String(id || ""));
   history = sessions.history(sessions.current().id);
   return { ok: true, list: sessions.list() };
+});
+
+ipcMain.handle("bait:sessions-search", (_e, query) => sessions.search(String(query || "")));
+
+ipcMain.handle("bait:session-export", async (_e, id) => {
+  const sid = String(id || "") || sessions.current().id;
+  const md = sessions.toMarkdown(sid);
+  const safe = (sessions.list().find((s) => s.id === sid)?.title || "беседа")
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .trim()
+    .slice(0, 60) || "беседа";
+  const res = await dialog.showSaveDialog(win, {
+    title: "Сохранить беседу",
+    defaultPath: path.join(app.getPath("documents"), safe + ".md"),
+    filters: [
+      { name: "Markdown", extensions: ["md"] },
+      { name: "Текст", extensions: ["txt"] },
+    ],
+  });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(res.filePath, md, "utf8");
+    return { ok: true, path: res.filePath };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err) };
+  }
+});
+
+ipcMain.handle("bait:clipboard-write", (_e, text) => {
+  clipboard.writeText(String(text || ""));
+  return true;
 });
 
 ipcMain.handle("bait:restart", async () => {

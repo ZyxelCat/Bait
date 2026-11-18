@@ -23,6 +23,15 @@
   (`data\bait-sessions.json`, кнопка «История», восстановление последней беседы);
   размер/позиция окна (`data\window.json`); горячие клавиши Ctrl+M (микрофон),
   Ctrl+L (ввод), Ctrl+H (история). Установка поверх сохраняет настройки, беседы и модель.
+- **Мелочи окна** — поиск по беседам (по заголовку и тексту, со сниппетом), экспорт беседы
+  в markdown, кнопка «копировать» у каждого ответа, размер текста A−/A+ (сохраняется
+  в `data\settings.json` как `fontSize`).
+- **Обновления** — раздел в ⚙: текущая версия, источник `update.json`, «Проверить обновления»,
+  «Скачать». Формат ленты: `{ "version": "0.2.0", "url": "https://…/Setup.exe", "notes": "…" }`
+  (можно указать локальный путь к json). Установка новой версии поверх сохраняет данные.
+- **Подпись** — `tools\sign.ps1` создаёт самоподписанный сертификат, подписывает
+  `Bait.exe` и установщики, кладёт публичный `.cer` в `dist\bait-dev-cert.cer`.
+  Полное снятие предупреждений SmartScreen требует платного OV/EV-сертификата.
 - **А5. Чистая машина** — системные утилиты по полному пути (урезанный PATH не ломает
   голос), кириллица в пути установки: Vosk и Silero работают через ASCII-кэш
   `%LOCALAPPDATA%\Bait\runtime\`.
@@ -49,9 +58,11 @@ npm start
 
 ```
 powershell -File tools\pack.ps1
+powershell -File tools\sign.ps1                       # подпись Bait.exe (до установщиков)
 powershell -File tools\make-installers.ps1            # базовая + полная офлайн
 powershell -File tools\make-installers.ps1 -BaseOnly
 powershell -File tools\make-installers.ps1 -FullOnly
+powershell -File tools\sign.ps1                       # подпись установщиков
 powershell -File tools\make-portable.ps1              # папка + zip
 ```
 
@@ -79,6 +90,7 @@ installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait), /DFlavo
 tools\pack.ps1        сборка dist\Bait
 tools\make-installers.ps1  установщики: базовая и полная офлайн
 tools\make-portable.ps1    портативная папка + zip
+tools\sign.ps1         самоподписанный сертификат и подпись exe
 tools\                тесты: e2e-chat.mjs, cdp-ask.mjs, cdp-state.mjs, cdp-eval.mjs, cdp-shot.mjs
 ```
 

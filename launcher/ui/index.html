@@ -37,6 +37,14 @@
     width: 100%; background: #14161a; color: #e7e9ee; border: 1px solid #2c3240;
     border-radius: 7px; padding: 7px 8px; font: inherit; font-size: 13px;
   }
+  #feedInput {
+    width: 100%; background: #14161a; color: #e7e9ee; border: 1px solid #2c3240;
+    border-radius: 7px; padding: 7px 8px; font: inherit; font-size: 12px;
+  }
+  #feedInput:focus { outline: none; border-color: #3d6ee0; }
+  #updateNote { color: #6f7787; font-size: 11px; margin-top: 8px; min-height: 14px; }
+  #updateNote.ok { color: #7be0a4; }
+  #updateNote.warn { color: #ffcb6b; }
   #rateRow { display: flex; align-items: center; gap: 10px; }
   #rateRow.dim { opacity: .45; }
   #rateRange { flex: 1; accent-color: #3d6ee0; }
@@ -48,6 +56,7 @@
   }
   #voicePanel button:hover { color: #dfe3ea; border-color: #3d6ee0; }
   #voicePanel .note { color: #6f7787; font-size: 11px; margin-top: 10px; }
+  #voicePanel .sep { border-top: 1px solid #242833; margin: 14px 0 4px; }
 
   #histPanel {
     display: none; position: fixed; top: 52px; right: 18px; z-index: 21; width: 340px;
@@ -57,6 +66,14 @@
   }
   #histPanel.on { display: block; }
   #histPanel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: #dfe3ea; }
+  #histSearch {
+    width: 100%; background: #14161a; color: #e7e9ee; border: 1px solid #2c3240;
+    border-radius: 7px; padding: 7px 8px; font: inherit; font-size: 12.5px; margin-bottom: 8px;
+  }
+  #histSearch:focus { outline: none; border-color: #3d6ee0; }
+  #histList .snip { display: block; font-size: 10.5px; color: #6f7787; margin-top: 2px; }
+  #histList .item { align-items: flex-start; }
+  #histList .main { flex: 1; min-width: 0; }
   #histList .item {
     display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 8px;
     border: 1px solid transparent; cursor: pointer;
@@ -117,6 +134,13 @@
     border-radius: 7px; padding: 3px 8px; font-size: 11px; cursor: pointer;
   }
   .msg.bot .speak:hover { color: #dfe3ea; border-color: #3d6ee0; }
+  .msg.bot .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .msg.bot .actions button {
+    background: transparent; border: 1px solid #2c3240; color: #8b90a0; border-radius: 7px;
+    padding: 3px 8px; font-size: 11px; cursor: pointer;
+  }
+  .msg.bot .actions button:hover { color: #dfe3ea; border-color: #3d6ee0; }
+  .msg.bot .actions button.done { color: #7be0a4; border-color: #2f7d52; }
   .tool { align-self: flex-start; font-size: 12px; color: #8b90a0; border-left: 2px solid #2f5bd0; padding: 1px 0 1px 8px; max-width: 780px; }
   .tool b { color: #a9b6d6; font-weight: 600; }
   .tool .res { color: #6f7787; }
@@ -151,24 +175,44 @@
   </header>
 
   <div id="voicePanel">
-    <h3>Голос озвучки</h3>
-    <label for="voiceSel">Голос</label>
+    <h3>Настройки</h3>
+    <label for="voiceSel">Голос озвучки</label>
     <select id="voiceSel"></select>
     <label for="rateRange">Скорость: <span id="rateVal">0</span></label>
     <div id="rateRow">
       <input type="range" id="rateRange" min="-10" max="10" step="1" value="0" />
+    </div>
+    <label>Размер текста: <span id="fontVal">14</span></label>
+    <div class="row" id="fontRow">
+      <button id="fontMinus" type="button">A−</button>
+      <button id="fontPlus" type="button">A+</button>
+      <button id="fontReset" type="button">обычный</button>
     </div>
     <div class="row">
       <button id="voiceTest" type="button">Проверить</button>
       <button id="voiceClose" type="button">Закрыть</button>
     </div>
     <div class="note" id="voiceNote">Так Байт читает ответы вслух.</div>
+
+    <div class="sep"></div>
+    <label>Версия: <span id="appVer">—</span></label>
+    <label for="feedInput">Источник обновлений (update.json)</label>
+    <input id="feedInput" type="text" placeholder="https://…/update.json" />
+    <div class="row">
+      <button id="updateCheck" type="button">Проверить обновления</button>
+      <button id="updateDownload" type="button" style="display:none">Скачать</button>
+    </div>
+    <div class="note" id="updateNote"></div>
   </div>
 
   <div id="histPanel">
     <h3>Прежние беседы</h3>
+    <input id="histSearch" type="search" placeholder="поиск по беседам…" />
     <div id="histList"></div>
-    <div class="row"><button id="histClose" type="button">Закрыть</button></div>
+    <div class="row">
+      <button id="histExport" type="button" title="сохранить беседу в файл">Экспорт</button>
+      <button id="histClose" type="button">Закрыть</button>
+    </div>
   </div>
 
   <div id="progress">

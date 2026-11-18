@@ -208,16 +208,41 @@ function plainForSpeech(text) {
     .trim();
 }
 
+function addMsgActions(el, text) {
+  const raw = String(text == null ? "" : text);
+  const said = plainForSpeech(raw);
+  if (!said && !raw.trim()) return;
+  const box = document.createElement("div");
+  box.className = "actions";
+  if (said) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = "прослушать этот ответ";
+    b.textContent = "▶ прослушать";
+    b.onclick = () => window.bait.voiceSpeak(said);
+    box.appendChild(b);
+  }
+  const c = document.createElement("button");
+  c.type = "button";
+  c.title = "скопировать ответ";
+  c.textContent = "копировать";
+  c.onclick = async () => {
+    await window.bait.clipboardWrite(raw.replace(/\s+$/, ""));
+    const old = c.textContent;
+    c.textContent = "скопировано";
+    c.classList.add("done");
+    setTimeout(() => {
+      c.textContent = old;
+      c.classList.remove("done");
+    }, 1500);
+  };
+  box.appendChild(c);
+  el.appendChild(box);
+}
+
+// оставлено для старых мест вызова
 function addSpeakBtn(el, text) {
-  const said = plainForSpeech(text);
-  if (!said) return;
-  const b = document.createElement("button");
-  b.className = "speak";
-  b.type = "button";
-  b.title = "прослушать этот ответ";
-  b.textContent = "▶ прослушать";
-  b.onclick = () => window.bait.voiceSpeak(said);
-  el.appendChild(b);
+  addMsgActions(el, text);
 }
 
 function addTool(name, args) {
@@ -384,6 +409,7 @@ document.getElementById("newChat").onclick = async () => {
 // ---------- история бесед ----------
 const histPanel = document.getElementById("histPanel");
 const histList = document.getElementById("histList");
+const histSearch = document.getElementById("histSearch");
 
 function whenText(ts) {
   if (!ts) return "";
@@ -421,22 +447,33 @@ function renderHistory(messages) {
 }
 
 async function openHist() {
-  const list = await window.bait.sessionsList();
+  const q = (histSearch.value || "").trim();
+  voicePanel.classList.remove("on");
+  const list = q ? await window.bait.sessionsSearch(q) : await window.bait.sessionsList();
   const cur = await window.bait.sessionsCurrent();
   histList.innerHTML = "";
   if (!list || !list.length) {
     const e = document.createElement("div");
     e.className = "empty";
-    e.textContent = "Пока нет сохранённых бесед.";
+    e.textContent = q ? "Ничего не нашлось." : "Пока нет сохранённых бесед.";
     histList.appendChild(e);
   }
   for (const s of list || []) {
     const item = document.createElement("div");
     item.className = "item" + (s.id === cur.id ? " cur" : "");
     item.dataset.id = s.id;
+    const main = document.createElement("div");
+    main.className = "main";
     const ttl = document.createElement("span");
     ttl.className = "ttl";
     ttl.textContent = s.title || "беседа";
+    main.appendChild(ttl);
+    if (s.snippet) {
+      const sn = document.createElement("span");
+      sn.className = "snip";
+      sn.textContent = s.snippet;
+      main.appendChild(sn);
+    }
     const when = document.createElement("span");
     when.className = "when";
     when.textContent = whenText(s.updated);
@@ -462,13 +499,33 @@ async function openHist() {
       histPanel.classList.remove("on");
       inputEl.focus();
     };
-    item.appendChild(ttl);
+    item.appendChild(main);
     item.appendChild(when);
     item.appendChild(del);
     histList.appendChild(item);
   }
   histPanel.classList.add("on");
 }
+
+let histTimer = null;
+histSearch.addEventListener("input", () => {
+  clearTimeout(histTimer);
+  histTimer = setTimeout(() => openHist(), 180);
+});
+
+document.getElementById("histExport").onclick = async () => {
+  const btn = document.getElementById("histExport");
+  const r = await window.bait.sessionExport("");
+  if (r && r.ok) {
+    btn.textContent = "сохранено";
+    btn.title = r.path;
+    setTimeout(() => (btn.textContent = "Экспорт"), 1800);
+  } else if (r && r.error) {
+    btn.textContent = "ошибка";
+    btn.title = r.error;
+    setTimeout(() => (btn.textContent = "Экспорт"), 1800);
+  }
+};
 
 document.getElementById("histBtn").onclick = () => {
   if (histPanel.classList.contains("on")) histPanel.classList.remove("on");
@@ -558,7 +615,13 @@ async function openVoicePanel() {
   rateRange.value = String(rate);
   rateVal.textContent = String(rate);
   syncVoiceNote();
+  feedInput.value = (s && s.updateFeed) || "";
+  histPanel.classList.remove("on");
   voicePanel.classList.add("on");
+  if (feedInput.value.trim()) {
+    updateNote.textContent = "проверяю…";
+    paintUpdate(await window.bait.updateCheck());
+  }
 }
 
 voiceCfgBtn.onclick = () => {
@@ -585,6 +648,24 @@ document.getElementById("voiceTest").onclick = () => {
 };
 
 document.getElementById("voiceClose").onclick = () => voicePanel.classList.remove("on");
+
+// ---------- размер текста ----------
+const fontVal = document.getElementById("fontVal");
+let fontSize = 14;
+
+function applyFont(size, save) {
+  fontSize = Math.max(11, Math.min(22, Math.round(size)));
+  document.body.style.fontSize = fontSize + "px";
+  fontVal.textContent = String(fontSize);
+  if (save) window.bait.settingsSet({ fontSize });
+}
+
+document.getElementById("fontMinus").onclick = () => applyFont(fontSize - 1, true);
+document.getElementById("fontPlus").onclick = () => applyFont(fontSize + 1, true);
+document.getElementById("fontReset").onclick = () => applyFont(14, true);
+window.bait.settingsGet().then((s) => {
+  applyFont(Number(s && s.fontSize) || 14, false);
+});
 
 // клик мимо панели её закрывает
 document.addEventListener("mousedown", (e) => {
@@ -614,5 +695,56 @@ ttsBtn.onclick = async () => {
   voiceOn = !!s.voiceOn;
   paintTts();
   if (!voiceOn) window.bait.voiceStop();
+};
+
+// ---------- обновления ----------
+const appVerEl = document.getElementById("appVer");
+const feedInput = document.getElementById("feedInput");
+const updateNote = document.getElementById("updateNote");
+const updateCheckBtn = document.getElementById("updateCheck");
+const updateDlBtn = document.getElementById("updateDownload");
+let updateUrl = "";
+
+window.bait.updateVersion().then((v) => {
+  appVerEl.textContent = v || "—";
+});
+
+function paintUpdate(r) {
+  updateNote.className = "note";
+  updateUrl = "";
+  updateDlBtn.style.display = "none";
+  if (!r) return;
+  if (r.error) {
+    updateNote.textContent = "не удалось проверить: " + r.error;
+    return;
+  }
+  if (r.reason) {
+    updateNote.textContent = r.reason;
+    return;
+  }
+  if (r.available && r.url) {
+    updateNote.className = "note ok";
+    updateNote.textContent =
+      "есть версия " + r.latest + " (сейчас " + r.current + ")" + (r.notes ? " — " + r.notes : "");
+    updateUrl = r.url;
+    updateDlBtn.style.display = "inline-block";
+  } else if (r.available) {
+    updateNote.className = "note warn";
+    updateNote.textContent = "есть версия " + r.latest + ", но в источнике нет поля url";
+  } else {
+    updateNote.textContent = "у тебя последняя версия (" + r.current + ")";
+  }
+}
+
+updateCheckBtn.onclick = async () => {
+  const feed = feedInput.value.trim();
+  await window.bait.settingsSet({ updateFeed: feed });
+  updateNote.className = "note";
+  updateNote.textContent = "проверяю…";
+  paintUpdate(await window.bait.updateCheck());
+};
+
+updateDlBtn.onclick = () => {
+  if (updateUrl) window.bait.updateOpen(updateUrl);
 };
 

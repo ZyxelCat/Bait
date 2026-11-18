@@ -13,6 +13,9 @@ contextBridge.exposeInMainWorld("bait", {
   stop: () => ipcRenderer.send("bait:stop"),
   newChat: () => ipcRenderer.invoke("bait:new-chat"),
   sessionsList: () => ipcRenderer.invoke("bait:sessions-list"),
+  sessionsSearch: (q) => ipcRenderer.invoke("bait:sessions-search", q),
+  sessionExport: (id) => ipcRenderer.invoke("bait:session-export", id),
+  clipboardWrite: (text) => ipcRenderer.invoke("bait:clipboard-write", text),
   sessionOpen: (id) => ipcRenderer.invoke("bait:session-open", id),
   sessionDelete: (id) => ipcRenderer.invoke("bait:session-delete", id),
   sessionsCurrent: () => ipcRenderer.invoke("bait:sessions-current"),
@@ -25,4 +28,8 @@ contextBridge.exposeInMainWorld("bait", {
   voicesList: () => ipcRenderer.invoke("bait:voices"),
   settingsGet: () => ipcRenderer.invoke("bait:settings-get"),
   settingsSet: (patch) => ipcRenderer.invoke("bait:settings-set", patch),
+  // обновления
+  updateCheck: () => ipcRenderer.invoke("bait:update-check"),
+  updateVersion: () => ipcRenderer.invoke("bait:update-version"),
+  updateOpen: (url) => ipcRenderer.invoke("bait:update-open", url),
 });
