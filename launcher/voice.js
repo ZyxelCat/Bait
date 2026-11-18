@@ -14,6 +14,19 @@ const PLAY_SCRIPT = path.join(__dirname, "voice", "play.ps1");
 const SILERO_SCRIPT = path.join(__dirname, "voice", "silero_speak.py");
 const STT_SCRIPT = path.join(__dirname, "voice", "bait-stt.py");
 
+// На «чистой» машине PATH может быть урезан, и spawn("powershell") падает с ENOENT.
+// Поэтому берём системные программы по полному пути.
+const SYSTEM_ROOT = process.env.SystemRoot || "C:\\Windows";
+const SYS32 = path.join(SYSTEM_ROOT, "System32");
+
+function sysExe(rel, fallback) {
+  const full = path.join(SYS32, rel);
+  return fs.existsSync(full) ? full : fallback;
+}
+
+const PS_EXE = sysExe(path.join("WindowsPowerShell", "v1.0", "powershell.exe"), "powershell");
+const TASKKILL = sysExe("taskkill.exe", "taskkill");
+
 function pythonArgs(cfg, script, extra) {
   // "py" — лаунчер Windows: ему нужен -3; python.exe такого флага не понимает.
   // -B: не писать __pycache__ рядом с программой (иначе остаётся после удаления).
@@ -116,6 +129,16 @@ function startServer(cfg, log) {
   stt.proc = proc;
   stt.ready = false;
   stt.buffer = "";
+
+  proc.on("error", (e) => {
+    if (log) log("распознавание не запустилось: " + e.message);
+    stt.proc = null;
+    stt.ready = false;
+    if (stt.starting) {
+      stt.starting.resolve(false);
+      stt.starting = null;
+    }
+  });
 
   proc.stdout.on("data", (c) => {
     stt.buffer += c.toString("utf8");
@@ -383,7 +406,7 @@ function listVoices() {
     const script = fs.existsSync(VOICES_SCRIPT) ? VOICES_SCRIPT : "";
     if (!script) return resolve([]);
     execFile(
-      "powershell",
+      PS_EXE,
       ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script],
       { windowsHide: true, timeout: 20000, encoding: "utf8" },
       (err, stdout) => {
@@ -404,7 +427,7 @@ function stopSpeak() {
   speakGen++;
   for (const p of speakJobs) {
     try {
-      execFile("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true }, () => {});
+      execFile(TASKKILL, ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true }, () => {});
     } catch {}
   }
   speakJobs.clear();
@@ -441,13 +464,21 @@ function speakSapi(cfg, clean, onEvent) {
 
   let proc;
   try {
-    proc = spawn("powershell", args, { windowsHide: true, stdio: "ignore" });
+    proc = spawn(PS_EXE, args, { windowsHide: true, stdio: "ignore" });
   } catch (e) {
     if (onEvent) onEvent({ type: "error", text: "озвучка: " + e.message });
     return;
   }
   speakJobs.add(proc);
   if (onEvent) onEvent({ type: "speak_start" });
+  proc.on("error", (e) => {
+    speakJobs.delete(proc);
+    try {
+      fs.unlinkSync(file);
+    } catch {}
+    if (onEvent) onEvent({ type: "error", text: "озвучка не запустилась: " + e.message });
+    if (onEvent) onEvent({ type: "speak_end" });
+  });
   proc.on("exit", () => {
     speakJobs.delete(proc);
     try {
@@ -533,6 +564,15 @@ function startSilero(cfg) {
   silero.proc = proc;
   silero.ready = false;
   silero.buffer = "";
+
+  proc.on("error", () => {
+    silero.proc = null;
+    silero.ready = false;
+    if (silero.starting) {
+      silero.starting.resolve(false);
+      silero.starting = null;
+    }
+  });
 
   proc.stdout.on("data", (c) => {
     silero.buffer += c.toString("utf8");
@@ -628,7 +668,7 @@ function playWav(file, onEvent) {
   let proc;
   try {
     proc = spawn(
-      "powershell",
+      PS_EXE,
       ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", PLAY_SCRIPT, "-Path", file],
       { windowsHide: true, stdio: "ignore" },
     );
@@ -637,6 +677,10 @@ function playWav(file, onEvent) {
     return;
   }
   speakJobs.add(proc);
+  proc.on("error", () => {
+    speakJobs.delete(proc);
+    if (onEvent) onEvent({ type: "speak_end" });
+  });
   proc.on("exit", () => {
     speakJobs.delete(proc);
     try {

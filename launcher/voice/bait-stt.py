@@ -16,7 +16,9 @@ import audioop
 import json
 import os
 import queue
+import shutil
 import sys
+import tempfile
 import time
 
 import sounddevice as sd
@@ -25,6 +27,63 @@ from vosk import KaldiRecognizer, Model, SetLogLevel
 SetLogLevel(-1)
 
 TARGET_RATE = 16000
+
+
+def is_ascii(path):
+    try:
+        path.encode("ascii")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def ascii_cache_root():
+    """Папка для копии модели, если путь установки содержит не-ASCII (Vosk её не читает)."""
+    bases = [
+        os.environ.get("LOCALAPPDATA") or "",
+        os.environ.get("ProgramData") or "",
+        tempfile.gettempdir(),
+        "C:\\BaitRuntime",
+    ]
+    for b in bases:
+        if not b or not is_ascii(b):
+            continue
+        dst = os.path.join(b, "Bait", "runtime")
+        try:
+            os.makedirs(dst, exist_ok=True)
+            probe = os.path.join(dst, ".w")
+            with open(probe, "w") as f:
+                f.write("1")
+            os.remove(probe)
+            return dst
+        except Exception:
+            continue
+    return ""
+
+
+def ensure_ascii_dir(src, name):
+    """Возвращает путь без не-ASCII символов: сам src или его копию в кэше."""
+    if is_ascii(src):
+        return src
+    if not os.path.isdir(src):
+        return src
+    root = ascii_cache_root()
+    if not root:
+        return src
+    dst = os.path.join(root, name)
+    marker = os.path.join(dst, ".ready")
+    if os.path.isfile(marker):
+        return dst
+    try:
+        if os.path.isdir(dst):
+            shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src, dst)
+        with open(marker, "w") as f:
+            f.write(os.path.basename(src))
+    except Exception:
+        return src
+    return dst
+
 
 
 def find_model():
@@ -149,6 +208,10 @@ def main():
     if not model_dir or not os.path.isdir(model_dir):
         out({"ready": False, "error": "MODEL_NOT_FOUND"})
         os._exit(4)
+
+    # Vosk (нативная C-библиотека) не открывает путь с кириллицей:
+    # «MODEL_LOAD_ERROR: Failed to create a model». Делаем копию в ASCII-путь.
+    model_dir = ensure_ascii_dir(model_dir, "vosk-model")
 
     t0 = time.time()
     try:

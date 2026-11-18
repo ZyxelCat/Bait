@@ -14,12 +14,70 @@
 import argparse
 import json
 import os
+import shutil
 import sys
+import tempfile
 import time
 import wave
 
 MAX_TEXT = 4800
 CHUNK = 700  # Silero падает на длинном тексте — режем по предложениям
+
+
+def is_ascii(path):
+    try:
+        path.encode("ascii")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def ascii_cache_root():
+    bases = [
+        os.environ.get("LOCALAPPDATA") or "",
+        os.environ.get("ProgramData") or "",
+        tempfile.gettempdir(),
+        "C:\\BaitRuntime",
+    ]
+    for b in bases:
+        if not b or not is_ascii(b):
+            continue
+        dst = os.path.join(b, "Bait", "runtime")
+        try:
+            os.makedirs(dst, exist_ok=True)
+            probe = os.path.join(dst, ".w")
+            with open(probe, "w") as f:
+                f.write("1")
+            os.remove(probe)
+            return dst
+        except Exception:
+            continue
+    return ""
+
+
+def ensure_ascii_dir(src, name):
+    """torch.hub с локальным путём капризен к кириллице — копируем в ASCII-кэш."""
+    if is_ascii(src):
+        return src
+    if not os.path.isdir(src):
+        return src
+    root = ascii_cache_root()
+    if not root:
+        return src
+    dst = os.path.join(root, name)
+    marker = os.path.join(dst, ".ready")
+    if os.path.isfile(marker):
+        return dst
+    try:
+        if os.path.isdir(dst):
+            shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src, dst)
+        with open(marker, "w") as f:
+            f.write(os.path.basename(src))
+    except Exception:
+        return src
+    return dst
+
 
 
 def split_text(text, limit):
@@ -64,7 +122,7 @@ def load_model(hint):
         if os.path.isfile(os.path.join(d, "hubconf.py")):
             try:
                 model, _ = torch.hub.load(
-                    repo_or_dir=d,
+                    repo_or_dir=ensure_ascii_dir(d, "silero-hub"),
                     source="local",
                     model="silero_tts",
                     language="ru",

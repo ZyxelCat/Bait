@@ -1,23 +1,44 @@
 ; Inno Setup: установщик Байта (x64, per-user в %LOCALAPPDATA%\Bait)
-; Сборка: "C:\Users\Bite\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bait.iss
+; Две версии из одного скрипта:
+;   базовая (модель качается из интернета):
+;     ISCC.exe /DFlavor=base installer\bait.iss
+;   полная офлайн (модель внутри):
+;     ISCC.exe /DFlavor=full installer\bait.iss
+
+#ifndef Flavor
+#define Flavor "base"
+#endif
 
 #define AppName "Байт"
 #define AppVersion "0.1.0"
 #define SourceDir "C:\BaitDev\dist\Bait"
 
+#if Flavor == "full"
+#define OutName "Bait-Full-Offline-Setup-0.1.0"
+#define FlavorTitle "полная офлайн-версия"
+#define ModelIncluded 1
+#define NeedDiskMb 6
+#else
+#define OutName "Bait-Base-Internet-Setup-0.1.0"
+#define FlavorTitle "базовая версия, модель скачивается из интернета"
+#define ModelIncluded 0
+#define NeedDiskMb 6
+#endif
+
 [Setup]
 AppId={{8F2C41B7-7A63-4E2B-9A11-BA17A11CE001}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName} {#AppVersion} — {#FlavorTitle}
 AppPublisher=zyxcat
 VersionInfoVersion=0.1.0
+VersionInfoDescription={#AppName} {#AppVersion} — {#FlavorTitle}
 DefaultDirName={localappdata}\Bait
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=C:\BaitDev\dist
-OutputBaseFilename=Bait-Setup-0.1.0
+OutputBaseFilename={#OutName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -25,7 +46,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 UninstallDisplayIcon={app}\Bait.exe
-UninstallDisplayName={#AppName}
+UninstallDisplayName={#AppName} {#AppVersion} ({#FlavorTitle})
 CloseApplications=yes
 SetupLogging=yes
 
@@ -53,12 +74,15 @@ Source: "{#SourceDir}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recurse
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\voice-runtime\*"; DestDir: "{app}\voice-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc"
 Source: "{#SourceDir}\univer\*"; DestDir: "{app}\univer"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#SourceDir}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+#if ModelIncluded
+Source: "{#SourceDir}\models\*.gguf"; DestDir: "{app}\models"; Flags: ignoreversion
+#endif
 
 [Dirs]
 Name: "{app}\models"
 Name: "{app}\logs"
 Name: "{app}\db"
+Name: "{app}\data"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\Bait.exe"; WorkingDir: "{app}"
@@ -124,13 +148,13 @@ begin
   Result := True;
   if CurPageID = wpSelectDir then
   begin
-    need := Int64(6) * 1024 * 1024 * 1024; { 6 ГБ: программа, движок, офис и модель }
+    need := Int64({#NeedDiskMb}) * 1024 * 1024 * 1024;
     if GetSpaceOnDisk64(WizardDirValue, FreeBytes, TotalBytes) then
     begin
       if FreeBytes < need then
       begin
         MsgBox('На диске недостаточно места.' + #13#10 +
-               'Нужно минимум 6 ГБ (программа, движок, офисные инструменты и модель).' + #13#10 +
+               'Нужно минимум {#NeedDiskMb} ГБ.' + #13#10 +
                'Свободно: ' + IntToStr(FreeBytes div (1024 * 1024)) + ' МБ.', mbError, MB_OK);
         Result := False;
       end;
@@ -146,5 +170,6 @@ begin
     ForceDirectories(ExpandConstant('{app}\models'));
     ForceDirectories(ExpandConstant('{app}\logs'));
     ForceDirectories(ExpandConstant('{app}\db'));
+    ForceDirectories(ExpandConstant('{app}\data'));
   end;
 end;

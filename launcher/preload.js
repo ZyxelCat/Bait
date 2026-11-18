@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld("bait", {
   chat: (text) => ipcRenderer.send("bait:chat", text),
   stop: () => ipcRenderer.send("bait:stop"),
   newChat: () => ipcRenderer.invoke("bait:new-chat"),
+  sessionsList: () => ipcRenderer.invoke("bait:sessions-list"),
+  sessionOpen: (id) => ipcRenderer.invoke("bait:session-open", id),
+  sessionDelete: (id) => ipcRenderer.invoke("bait:session-delete", id),
+  sessionsCurrent: () => ipcRenderer.invoke("bait:sessions-current"),
   onChat: (cb) => ipcRenderer.on("bait:chat-event", (_e, ev) => cb(ev)),
   // голос
   voiceListen: () => ipcRenderer.invoke("bait:voice-listen"),

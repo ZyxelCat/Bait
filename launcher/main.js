@@ -6,6 +6,7 @@ const { config, ensureDirs } = require("./config");
 const { Engine } = require("./engine");
 const agent = require("./agent");
 const voice = require("./voice");
+const sessions = require("./sessions").create(path.join(config.dataRoot, "bait-sessions.json"));
 const { download } = require("./download");
 
 let win = null;
@@ -41,10 +42,46 @@ function publicState() {
   return rest;
 }
 
+function windowStatePath() {
+  return path.join(config.dataRoot, "window.json");
+}
+
+function savedBounds() {
+  try {
+    const j = JSON.parse(fs.readFileSync(windowStatePath(), "utf8"));
+    if (j && Number(j.width) > 400 && Number(j.height) > 300) {
+      return {
+        width: Math.round(j.width),
+        height: Math.round(j.height),
+        x: Number.isFinite(j.x) ? Math.round(j.x) : undefined,
+        y: Number.isFinite(j.y) ? Math.round(j.y) : undefined,
+        maximized: !!j.maximized,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+function saveBounds() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const b = win.getNormalBounds ? win.getNormalBounds() : win.getBounds();
+    fs.mkdirSync(config.dataRoot, { recursive: true });
+    fs.writeFileSync(
+      windowStatePath(),
+      JSON.stringify({ ...b, maximized: win.isMaximized() }),
+      "utf8",
+    );
+  } catch {}
+}
+
 function createWindow() {
+  const saved = savedBounds();
   win = new BrowserWindow({
-    width: 900,
-    height: 620,
+    width: saved ? saved.width : 900,
+    height: saved ? saved.height : 620,
+    x: saved ? saved.x : undefined,
+    y: saved ? saved.y : undefined,
     minWidth: 620,
     minHeight: 420,
     backgroundColor: "#14161a",
@@ -58,6 +95,18 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, "ui", "index.html"));
+  if (saved && saved.maximized) win.maximize();
+  let saveTimer = null;
+  const queueSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveBounds, 800);
+  };
+  win.on("resize", queueSave);
+  win.on("move", queueSave);
+  win.on("close", () => {
+    clearTimeout(saveTimer);
+    saveBounds();
+  });
   win.once("ready-to-show", () => {
     win.show();
     win.webContents.send("bait:state", publicState());
@@ -147,7 +196,7 @@ async function ensureModel() {
 }
 
 // ---------- чат ----------
-let history = [];
+let history = sessions.history(sessions.current().id);
 let busy = false;
 let aborter = null;
 const settings = loadSettings();
@@ -195,6 +244,7 @@ ipcMain.on("bait:chat", async (e, text) => {
   sendChat(e, { type: "busy", value: true });
   sendChat(e, { type: "user", text: clean });
   history.push({ role: "user", content: clean });
+  sessions.noteUser(clean);
   try {
     history = await agent.chat({
       port: state.port,
@@ -204,10 +254,15 @@ ipcMain.on("bait:chat", async (e, text) => {
       onEvent: (ev) => sendChat(e, ev),
       signal: aborter.signal,
     });
+    sessions.setHistory(history);
     sendChat(e, { type: "done" });
     if (settings.voiceOn) {
       const answer = lastAnswer();
-      if (answer) voice.speak({ ...config, ...settings }, answer, (ev) => sendChat(e, ev));
+      if (answer) {
+        sendChat(e, { type: "speak_end" });
+        voice.stopSpeak();
+        voice.speak({ ...config, ...settings }, answer, (ev) => sendChat(e, ev));
+      }
     }
   } catch (err) {
     const msg = String(err.message || err);
@@ -244,6 +299,10 @@ ipcMain.handle("bait:voice-stop", () => {
 });
 
 ipcMain.handle("bait:voice-speak", (e, text) => {
+  // новая озвучка забирает звук у прежней: сообщаем окну, что прошлая закончилась,
+  // иначе кнопка залипает в «говорю…»
+  sendChat(e, { type: "speak_end" });
+  voice.stopSpeak();
   voice.speak({ ...config, ...settings }, String(text || ""), (ev) => sendChat(e, ev));
   return true;
 });
@@ -264,7 +323,26 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
 
 ipcMain.handle("bait:new-chat", () => {
   history = [];
+  sessions.startNew();
   return true;
+});
+
+// ---------- история бесед ----------
+ipcMain.handle("bait:sessions-list", () => sessions.list());
+
+ipcMain.handle("bait:sessions-current", () => ({ id: sessions.current().id, messages: sessions.visible(history) }));
+
+ipcMain.handle("bait:session-open", (_e, id) => {
+  if (busy) return { ok: false, error: "подожди, я ещё отвечаю" };
+  const messages = sessions.open(String(id || ""));
+  history = messages;
+  return { ok: true, messages: sessions.visible(messages) };
+});
+
+ipcMain.handle("bait:session-delete", (_e, id) => {
+  sessions.remove(String(id || ""));
+  history = sessions.history(sessions.current().id);
+  return { ok: true, list: sessions.list() };
 });
 
 ipcMain.handle("bait:restart", async () => {

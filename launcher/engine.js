@@ -4,6 +4,10 @@ const fs = require("fs");
 const path = require("path");
 const http = require("http");
 
+// На «чистой» машине PATH может быть урезан — системные утилиты по полному пути.
+const SYS32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+const TASKKILL = fs.existsSync(path.join(SYS32, "taskkill.exe")) ? path.join(SYS32, "taskkill.exe") : "taskkill";
+
 // ---------- утилиты ----------
 function logTo(file) {
   const stream = fs.createWriteStream(file, { flags: "a" });
@@ -81,7 +85,7 @@ function httpPostJson(url, payload, timeoutMs = 10000) {
 function killTree(pid) {
   return new Promise((resolve) => {
     if (!pid) return resolve();
-    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve());
+    execFile(TASKKILL, ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve());
   });
 }
 

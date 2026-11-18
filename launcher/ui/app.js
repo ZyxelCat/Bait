@@ -84,6 +84,18 @@ function inlineMd(s) {
   return t;
 }
 
+function splitRow(line) {
+  let s = String(line).trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|")) s = s.slice(0, -1);
+  return s.split("|").map((c) => c.trim());
+}
+
+function isTableSep(line) {
+  const s = String(line).trim();
+  return s.includes("|") && /^[\s|:\-]+$/.test(s) && /-{3,}/.test(s);
+}
+
 function mdRender(src) {
   const lines = String(src == null ? "" : src).replace(/\r\n/g, "\n").split("\n");
   let html = "";
@@ -103,7 +115,8 @@ function mdRender(src) {
     para = [];
   };
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (code) {
       if (/^\s*```/.test(line)) {
         const body = code.lines.join("\n");
@@ -134,6 +147,25 @@ function mdRender(src) {
       closeList();
       const lvl = Math.min(m[1].length + 2, 5);
       html += "<h" + lvl + ">" + inlineMd(m[2]) + "</h" + lvl + ">";
+      continue;
+    }
+    // таблица: строка с | и следующая строка-разделитель |---|
+    if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      flushPara();
+      closeList();
+      const head = splitRow(line);
+      let j = i + 2;
+      const rows = [];
+      while (j < lines.length && lines[j].includes("|") && lines[j].trim()) {
+        rows.push(splitRow(lines[j]));
+        j++;
+      }
+      html += "<table><thead><tr>" + head.map((c) => "<th>" + inlineMd(c) + "</th>").join("") + "</tr></thead><tbody>";
+      for (const r of rows) {
+        html += "<tr>" + r.map((c) => "<td>" + inlineMd(c) + "</td>").join("") + "</tr>";
+      }
+      html += "</tbody></table>";
+      i = j - 1;
       continue;
     }
     if ((m = /^\s*[-*•]\s+(.*)$/.exec(line))) {
@@ -319,6 +351,22 @@ inputEl.addEventListener("input", () => {
   inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + "px";
 });
 
+// горячие клавиши окна
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "m") {
+    e.preventDefault();
+    document.getElementById("mic").click();
+  } else if (k === "l") {
+    e.preventDefault();
+    inputEl.focus();
+  } else if (k === "h") {
+    e.preventDefault();
+    document.getElementById("histBtn").click();
+  }
+});
+
 document.getElementById("newChat").onclick = async () => {
   if (busy) window.bait.stop();
   await window.bait.newChat();
@@ -332,6 +380,106 @@ document.getElementById("newChat").onclick = async () => {
   chatEl.appendChild(hint);
   inputEl.focus();
 };
+
+// ---------- история бесед ----------
+const histPanel = document.getElementById("histPanel");
+const histList = document.getElementById("histList");
+
+function whenText(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  if (sameDay) return time;
+  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }) + " " + time;
+}
+
+function clearChatForHistory() {
+  chatEl.querySelectorAll(".msg").forEach((n) => n.remove());
+  const h = chatEl.querySelector(".hint");
+  if (h) h.remove();
+  hasMessages = false;
+  botEl = null;
+  botRaw = "";
+}
+
+function renderHistory(messages) {
+  clearChatForHistory();
+  if (!messages || !messages.length) {
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "Эта беседа пуста.";
+    chatEl.appendChild(hint);
+    return;
+  }
+  for (const m of messages) {
+    const el = addMsg(m.role, m.text);
+    if (m.role === "bot") addSpeakBtn(el, m.text);
+  }
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+async function openHist() {
+  const list = await window.bait.sessionsList();
+  const cur = await window.bait.sessionsCurrent();
+  histList.innerHTML = "";
+  if (!list || !list.length) {
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = "Пока нет сохранённых бесед.";
+    histList.appendChild(e);
+  }
+  for (const s of list || []) {
+    const item = document.createElement("div");
+    item.className = "item" + (s.id === cur.id ? " cur" : "");
+    item.dataset.id = s.id;
+    const ttl = document.createElement("span");
+    ttl.className = "ttl";
+    ttl.textContent = s.title || "беседа";
+    const when = document.createElement("span");
+    when.className = "when";
+    when.textContent = whenText(s.updated);
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "×";
+    del.title = "удалить беседу";
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      const r = await window.bait.sessionDelete(s.id);
+      if (s.id === cur.id) {
+        clearChatForHistory();
+        botEl = null;
+        botRaw = "";
+      }
+      openHist();
+      if (r && r.list === undefined) return;
+    };
+    item.onclick = async () => {
+      const r = await window.bait.sessionOpen(s.id);
+      if (!r || !r.ok) return;
+      renderHistory(r.messages);
+      histPanel.classList.remove("on");
+      inputEl.focus();
+    };
+    item.appendChild(ttl);
+    item.appendChild(when);
+    item.appendChild(del);
+    histList.appendChild(item);
+  }
+  histPanel.classList.add("on");
+}
+
+document.getElementById("histBtn").onclick = () => {
+  if (histPanel.classList.contains("on")) histPanel.classList.remove("on");
+  else openHist();
+};
+document.getElementById("histClose").onclick = () => histPanel.classList.remove("on");
+
+// при старте показываем последнюю беседу
+window.bait.sessionsCurrent().then((r) => {
+  if (r && r.messages && r.messages.length) renderHistory(r.messages);
+});
 document.getElementById("openLog").onclick = () => window.bait.openLog();
 document.getElementById("quit").onclick = () => window.bait.quit();
 document.getElementById("mic").onclick = async () => {

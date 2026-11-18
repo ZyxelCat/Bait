@@ -12,9 +12,20 @@
 - **А3. Чат** — своё окно: стриминг ответа, вызовы инструментов, «Новый чат», «Стоп».
   Инструменты: `get_time`, `bite_search` (память), `crypto_prices`, `crypto_news`,
   `univer_sheet` / `univer_doc` / `univer_read` (Excel, Word, чтение таблиц).
-- **А4. Дистрибутив и установщик** — `dist\Bait` (2733 МБ) + `dist\Bait-Setup-0.1.0.exe` (683 МБ):
-  x64-only, Windows 10+, установка per-user в `%LOCALAPPDATA%\Bait`, ярлыки, деинсталлятор.
+- **А4. Дистрибутив и установщик** — `dist\Bait` (2733 МБ), x64-only, Windows 10+,
+  установка per-user в `%LOCALAPPDATA%\Bait`, ярлыки, деинсталлятор.
   Модель качается при первом запуске с прогресс-баром (докачка поддержана).
+- **Три версии дистрибутива** — из одного `installer\bait.iss` через `/DFlavor=base|full`:
+  `Bait-Base-Internet-Setup-0.1.0.exe` (683 МБ, модель качается из интернета),
+  `Bait-Full-Offline-Setup-0.1.0.exe` (1718 МБ, модель внутри),
+  `Bait-Portable-Offline-0.1.0.zip` (2297 МБ, папка без установки, данные рядом).
+- **А3.5. Окно и беседы** — таблицы markdown в ответах; память бесед
+  (`data\bait-sessions.json`, кнопка «История», восстановление последней беседы);
+  размер/позиция окна (`data\window.json`); горячие клавиши Ctrl+M (микрофон),
+  Ctrl+L (ввод), Ctrl+H (история). Установка поверх сохраняет настройки, беседы и модель.
+- **А5. Чистая машина** — системные утилиты по полному пути (урезанный PATH не ломает
+  голос), кириллица в пути установки: Vosk и Silero работают через ASCII-кэш
+  `%LOCALAPPDATA%\Bait\runtime\`.
 - **А3.1. Голос** — кнопка «Голос» (Vosk-сервис `launcher/voice/bait-stt.py`) и озвучка ответов
   системным голосом Windows (`launcher/voice/speak.ps1`, переключатель в шапке). Автономно:
   `voice-runtime\` (Python 3.11 embeddable + vosk + sounddevice + модель small-ru) в установщике.
@@ -34,9 +45,15 @@ npm start
 ```
 или напрямую: `node_modules\electron\dist\electron.exe .`
 
-Собранная версия: `dist\Bait\Bait.exe`. Установщик: `dist\Bait-Setup-0.1.0.exe`.
-Пересборка: `powershell -File tools\pack.ps1`, затем
-`"C:\Users\Bite\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bait.iss`.
+Собранная версия: `dist\Bait\Bait.exe`. Пересборка:
+
+```
+powershell -File tools\pack.ps1
+powershell -File tools\make-installers.ps1            # базовая + полная офлайн
+powershell -File tools\make-installers.ps1 -BaseOnly
+powershell -File tools\make-installers.ps1 -FullOnly
+powershell -File tools\make-portable.ps1              # папка + zip
+```
 
 Требуется: Windows x64, NVIDIA (для GPU; без неё движок пойдёт на CPU), запущенный `llama-server`
 поднимается сам. Порт выбирается автоматически (11435 / 11445 / 11455 …), прокси — 11436 / 11446 …
@@ -49,7 +66,8 @@ launcher\engine.js    менеджер процессов (порт, health, п�
 launcher\agent.js     свой агентный цикл: SSE-стриминг + вызовы инструментов
 launcher\download.js  скачивание модели с докачкой и прогрессом
 launcher\tools\       инструменты (обычные функции Node), univer.js — Excel/Word/чтение
-launcher\main.js      Electron: окно, IPC, состояние, перезапуск, ensureModel()
+launcher\main.js      Electron: окно, IPC, состояние, перезапуск, ensureModel(), беседы
+launcher\sessions.js  память бесед: create/history/visible/noteUser/open/remove/list
 launcher\ui\          окно чата (CSP: только внешний app.js!)
 launcher\voice\       bait-stt.py (Vosk-сервис), speak.ps1 (SAPI), silero_speak.py (нейроголос), play.ps1
 voice-runtime\        автономный Python + vosk + модель small-ru + torch и Silero (904 МБ, в git не кладём)
@@ -57,8 +75,10 @@ univer\univer-cli\    офисный движок для xlsx/docx (410 МБ, к
 engine\               llama-server.exe + dll (в git не кладём)
 models\               qwen3-1.7b-q4km.gguf (в git не кладём, качается при первом запуске)
 app\proxy.mjs         прокси, режим BAIT_ENGINE=llamacpp
-installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait)
+installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait), /DFlavor=base|full
 tools\pack.ps1        сборка dist\Bait
+tools\make-installers.ps1  установщики: базовая и полная офлайн
+tools\make-portable.ps1    портативная папка + zip
 tools\                тесты: e2e-chat.mjs, cdp-ask.mjs, cdp-state.mjs, cdp-eval.mjs, cdp-shot.mjs
 ```
 
@@ -79,7 +99,11 @@ node tools\e2e-chat.mjs          # пишет в окно, читает отве
 - Не редактировать UTF-8 файлы через PowerShell `Get-Content`/`Set-Content` (двойное кодирование).
 - Health движка надо ждать до 180 с (холодный кэш), иначе лаунчер убивает ещё живую загрузку.
 - `Start-Process -WindowStyle Hidden` прячет и окно Electron — для проверок запускать без флага.
+- `spawn("powershell")` падает с ENOENT при урезанном PATH — системные утилиты только полным путём.
+- Vosk и Silero не читают путь с кириллицей — модель копируется в ASCII-кэш `%LOCALAPPDATA%\Bait\runtime`.
+- `pack.ps1` и другие `.ps1` сборки — только ASCII: PS 5.1 ломает кириллицу без BOM.
+- Inno `/DIR=` через `Start-Process -ArgumentList` даёт exit 3 — запускать через `cmd /c`.
 
 Отчёты: `A1-REPORT.md`, `A2-REPORT.md`, `A3-REPORT.md`, `A3.1-REPORT.md`, `A3.2-REPORT.md`,
-`A3.3-REPORT.md`, `A3.4-REPORT.md`, `A4-REPORT.md`. План целиком — в
+`A3.3-REPORT.md`, `A3.4-REPORT.md`, `A3.5-REPORT.md`, `A4-REPORT.md`, `A5-REPORT.md`. План целиком — в
 `Documents\Проект по умолчанию\PLAN-A.md`.
