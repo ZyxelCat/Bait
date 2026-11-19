@@ -79,6 +79,7 @@ build.bat base     # Base-установщик (≈5 мин)
 build.bat full     # Base + Full (≈35 мин)
 build.bat all      # всё, включая portable (≈50 мин)
 build.bat sign     # только подписи
+build.bat summary  # только итог: размеры файлов и статус подписей
 ```
 
 Внутри — те же шаги, что и вручную:

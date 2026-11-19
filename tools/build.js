@@ -158,8 +158,9 @@ async function stepSummary() {
     .map((r) => path.join(ROOT, r))
     .filter((p) => fs.existsSync(p));
   if (exes.length) {
-    const list = exes.map((p) => `'${p}'`).join(",");
-    const cmd = `@(${list}) | ForEach-Object { '  ' + (Split-Path $_ -Leaf) + ' -> ' + (Get-AuthenticodeSignature $_).Status }`;
+    const items = exes.map((p) => `'${path.relative(ROOT, p)}|${p}'`).join(",");
+    const cmd =
+      `@(${items}) | ForEach-Object { $p = $_.Split('|'); '  ' + $p[0] + '  ->  ' + (Get-AuthenticodeSignature $p[1]).Status }`;
     const r = spawnSync(PS, ["-NoProfile", "-Command", cmd], { encoding: "utf8", windowsHide: true });
     say("");
     say("  подписи (UnknownError = подписано, корень не доверен — это норма):");
@@ -188,6 +189,7 @@ const MODES = {
   full: { title: "Base + Full", steps: ["check", "kill", "pack", "sign", "installers", "sign", "summary"] },
   all: { title: "всё, включая portable", steps: ["check", "kill", "pack", "sign", "installers", "sign", "portable", "sign", "summary"] },
   sign: { title: "только подписи", steps: ["sign", "summary"] },
+  summary: { title: "только итог (размеры и подписи)", steps: ["summary"] },
 };
 
 const MENU = [
@@ -196,6 +198,7 @@ const MENU = [
   ["full", "Base + Full (≈35 минут)"],
   ["all", "всё, включая portable (≈50 минут)"],
   ["sign", "только подписи"],
+  ["summary", "только итог: размеры и подписи"],
 ];
 
 // ---------- проверки окружения ----------
