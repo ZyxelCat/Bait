@@ -124,12 +124,14 @@ async function boot() {
     crash: (c) => onCrash(c),
   });
   comps = createComponents(config, COMPONENTS, { log: (l) => pushLog(l) });
+  // в рабочей папке разработчика компоненты уже на месте — ничего не качаем
+  const useComponents = config.packaged || !!process.env.BAIT_COMPONENTS;
 
   try {
     // движок — самое важное: без него нет ответов
     const engineId = await comps.pickEngine();
     pushLog("движок: " + engineId + (engineId === "engine-cuda" ? " (нашлась видеокарта NVIDIA)" : " (видеокарты NVIDIA нет)"));
-    if (!comps.isReady(engineId)) {
+    if (useComponents && !comps.isReady(engineId)) {
       push({ step: "download", what: "движок", text: "скачиваю движок" });
       await comps.ensure([engineId], (pr) =>
         push({
@@ -154,7 +156,8 @@ async function boot() {
     push({ step: "ready", text: "готов", pct: 100 });
     pushLog(`[${new Date().toISOString().slice(11, 19)}] Байт готов: движок ${port}, прокси ${proxyPort}`);
     // голос и офис — фоном, чат уже работает
-    backgroundExtras();
+    if (useComponents) backgroundExtras();
+    else startVoiceServer();
   } catch (err) {
     push({ step: "error", text: String(err.message || err), extra: null });
     pushLog("ОШИБКА: " + String(err.message || err));
@@ -277,6 +280,7 @@ function loadSettings() {
     voiceRate: config.voiceRate,
     fontSize: 14,
     updateFeed: "",
+    theme: "night",
   };
   try {
     const raw = fs.readFileSync(config.settingsPath, "utf8");
@@ -391,6 +395,7 @@ ipcMain.handle("bait:settings-get", () => ({
   voiceRate: settings.voiceRate,
   fontSize: settings.fontSize,
   updateFeed: settings.updateFeed,
+  theme: settings.theme,
 }));
 
 ipcMain.handle("bait:settings-set", (_e, patch) => {
@@ -400,6 +405,7 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
     if (Number.isFinite(patch.voiceRate)) settings.voiceRate = Math.max(-10, Math.min(10, patch.voiceRate));
     if (Number.isFinite(patch.fontSize)) settings.fontSize = Math.max(11, Math.min(22, Math.round(patch.fontSize)));
     if (typeof patch.updateFeed === "string") settings.updateFeed = patch.updateFeed.trim().slice(0, 500);
+    if (typeof patch.theme === "string") settings.theme = patch.theme.replace(/[^a-z]/gi, "").slice(0, 20) || "night";
     saveSettings();
   }
   return {
@@ -408,6 +414,7 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
     voiceRate: settings.voiceRate,
     fontSize: settings.fontSize,
     updateFeed: settings.updateFeed,
+    theme: settings.theme,
   };
 });
 

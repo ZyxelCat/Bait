@@ -553,7 +553,7 @@ document.getElementById("histClose").onclick = () => histPanel.classList.remove(
 window.bait.sessionsCurrent().then((r) => {
   if (r && r.messages && r.messages.length) renderHistory(r.messages);
 });
-document.getElementById("openLog").onclick = () => window.bait.openLog();
+document.getElementById("openLogBtn").onclick = () => window.bait.openLog();
 document.getElementById("quit").onclick = () => window.bait.quit();
 document.getElementById("mic").onclick = async () => {
   if (micBusy) {
@@ -582,6 +582,42 @@ document.getElementById("mic").onclick = async () => {
     if (engineReady) stateEl.textContent = "готов";
   }
 };
+
+// ---------- цветовая гамма окна ----------
+const THEMES = [
+  ["night", "01 · ночная синяя"],
+  ["graphite", "02 · графит"],
+  ["black", "03 · чёрная (OLED)"],
+  ["forest", "04 · тёмно-зелёная"],
+  ["violet", "05 · тёмно-фиолетовая"],
+  ["coffee", "06 · кофейная"],
+  ["light", "07 · светлая"],
+  ["cream", "08 · светлая тёплая"],
+  ["sky", "09 · светлая голубая"],
+  ["contrast", "10 · высокий контраст"],
+];
+
+const themeSel = document.getElementById("themeSel");
+let themeId = "night";
+
+function applyTheme(id) {
+  themeId = THEMES.some(([t]) => t === id) ? id : "night";
+  document.body.dataset.theme = themeId;
+  if (themeSel) themeSel.value = themeId;
+}
+
+themeSel.innerHTML = "";
+for (const [id, title] of THEMES) {
+  const o = document.createElement("option");
+  o.value = id;
+  o.textContent = title;
+  themeSel.appendChild(o);
+}
+themeSel.onchange = async () => {
+  applyTheme(themeSel.value);
+  await window.bait.settingsSet({ theme: themeId });
+};
+window.bait.settingsGet().then((s) => applyTheme((s && s.theme) || "night"));
 
 // ---------- выбор голоса и скорости ----------
 const voicePanel = document.getElementById("voicePanel");
