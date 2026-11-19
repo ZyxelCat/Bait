@@ -66,7 +66,22 @@ npm start
 ```
 или напрямую: `node_modules\electron\dist\electron.exe .`
 
-Собранная версия: `dist\Bait\Bait.exe`. Пересборка:
+Собранная версия: `dist\Bait\Bait.exe`.
+
+**Пересборка после правок — двойной клик по `build.bat` в корне проекта.** Откроется меню:
+проверка кода, Base-установщик, Base + Full, всё с portable, только подписи. Скрипт сам
+проверяет синтаксис, закрывает запущенные копии Байта, прогоняет шаги в правильном порядке
+и пишет лог в `logs\build-<дата>.txt`. Без аргументов (из консоли) — то же меню.
+
+```
+build.bat check    # только проверка синтаксиса
+build.bat base     # Base-установщик (≈5 мин)
+build.bat full     # Base + Full (≈35 мин)
+build.bat all      # всё, включая portable (≈50 мин)
+build.bat sign     # только подписи
+```
+
+Внутри — те же шаги, что и вручную:
 
 ```
 powershell -File tools\pack.ps1
@@ -99,6 +114,7 @@ engine\               llama-server.exe + dll (в git не кладём)
 models\               qwen3-1.7b-q4km.gguf (в git не кладём, качается при первом запуске)
 app\proxy.mjs         прокси, режим BAIT_ENGINE=llamacpp
 installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait), /DFlavor=base|full
+tools\build.js       пересборка дистрибутивов (меню; запускается из build.bat)
 tools\pack.ps1        сборка dist\Bait
 tools\make-installers.ps1  установщики: базовая и полная офлайн
 tools\make-portable.ps1    портативная папка + zip
