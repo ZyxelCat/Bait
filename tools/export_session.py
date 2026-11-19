@@ -11,9 +11,9 @@ import datetime
 
 SESSION = sys.argv[1] if len(sys.argv) > 1 else "last"
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ["USERPROFILE"], "Desktop", "session.txt")
+DB = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.environ["USERPROFILE"], ".local", "share", "opencode", "opencode.db")
 TOOL_LIMIT = 4000  # символов результата инструмента (остальное помечается как обрезанное)
 
-DB = os.path.join(os.environ["USERPROFILE"], ".local", "share", "opencode", "opencode.db")
 con = sqlite3.connect("file:%s?mode=ro" % DB.replace("\\", "/"), uri=True)
 cur = con.cursor()
 
