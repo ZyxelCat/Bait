@@ -116,6 +116,7 @@ models\               qwen3-1.7b-q4km.gguf (в git не кладём, качае
 app\proxy.mjs         прокси, режим BAIT_ENGINE=llamacpp
 installer\bait.iss    Inno Setup (x64, per-user в %LOCALAPPDATA%\Bait), /DFlavor=base|full
 tools\build.js       пересборка дистрибутивов (меню; запускается из build.bat)
+tools\export_session.py  выгрузка сессии opencode в txt (переписка + код файлов)
 tools\pack.ps1        сборка dist\Bait
 tools\make-installers.ps1  установщики: базовая и полная офлайн
 tools\make-portable.ps1    портативная папка + zip
