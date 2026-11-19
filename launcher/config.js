@@ -21,6 +21,12 @@ const config = {
   modelUrl:
     process.env.BAIT_MODEL_URL ||
     "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+  // запасные источники модели, если основной недоступен
+  modelUrls: [
+    process.env.BAIT_MODEL_URL ||
+      "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+    "https://github.com/ZyxelCat/Bite-Appdistrib-rezerv-downloads/releases/download/model-qwen3-1.7b/qwen3-1.7b-q4km.gguf",
+  ],
   proxyEntry: path.join(ROOT, "app", "proxy.mjs"),
   nodeExe: process.env.BAIT_NODE || process.execPath,
   // под Electron process.execPath = electron.exe: чтобы запустить .mjs как обычный node,
@@ -39,13 +45,16 @@ const config = {
   proxyPort: Number(process.env.BAIT_PROXY_PORT || 11436),
   modelAlias: "qwen3-1.7b",
   // ---------- голос ----------
-  // автономный Python с Vosk лежит в voice-runtime (есть — используем его, иначе системный py)
+  // автономный Python с Vosk лежит в voice-runtime (может появиться позже — после докачки)
   voiceRuntime: path.join(ROOT, "voice-runtime"),
-  pythonExe:
-    process.env.BAIT_PYTHON ||
-    (fs.existsSync(path.join(ROOT, "voice-runtime", "python.exe"))
-      ? path.join(ROOT, "voice-runtime", "python.exe")
-      : "py"),
+  get pythonExe() {
+    return (
+      process.env.BAIT_PYTHON ||
+      (fs.existsSync(path.join(ROOT, "voice-runtime", "python.exe"))
+        ? path.join(ROOT, "voice-runtime", "python.exe")
+        : "py")
+    );
+  },
   // stt.py — распознавание речи (Vosk). В разработке берём рабочий из opencode,
   // в собранном виде — копия в {корень}\voice\stt.py.
   sttScript:
@@ -54,11 +63,10 @@ const config = {
       ? path.join(ROOT, "voice", "stt.py")
       : path.join(os.homedir(), ".config", "opencode", "plugins", "voice", "stt.py")),
   // пусто = ищем по порядку: voice-runtime\model, затем ~/.config/opencode/vosk-model-*
-  sttModel:
-    process.env.BAIT_STT_MODEL ||
-    (fs.existsSync(path.join(ROOT, "voice-runtime", "model"))
-      ? path.join(ROOT, "voice-runtime", "model")
-      : ""),
+  get sttModel() {
+    if (process.env.BAIT_STT_MODEL) return process.env.BAIT_STT_MODEL;
+    return fs.existsSync(path.join(ROOT, "voice-runtime", "model")) ? path.join(ROOT, "voice-runtime", "model") : "";
+  },
   voiceName: process.env.BAIT_VOICE_NAME || "Microsoft Irina Desktop",
   voiceRate: Number(process.env.BAIT_VOICE_RATE || 0),
   settingsPath: path.join(ROOT, "data", "settings.json"),

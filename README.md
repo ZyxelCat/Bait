@@ -16,9 +16,16 @@
   установка per-user в `%LOCALAPPDATA%\Bait`, ярлыки, деинсталлятор.
   Модель качается при первом запуске с прогресс-баром (докачка поддержана).
 - **Три версии дистрибутива** — из одного `installer\bait.iss` через `/DFlavor=base|full`:
-  `Bait-Base-Internet-Setup-0.1.0.exe` (683 МБ, модель качается из интернета),
-  `Bait-Full-Offline-Setup-0.1.0.exe` (1718 МБ, модель внутри),
-  `Bait-Portable-Offline-0.1.0.zip` (2297 МБ, папка без установки, данные рядом).
+  `Bait-Base-Internet-Setup-0.1.0.exe` (только «скелет», движок/голос/офис/модель
+  докачиваются при первом запуске), `Bait-Full-Offline-Setup-0.1.0.exe` (1718 МБ,
+  всё внутри), `Bait-Portable-Offline-0.1.0.zip` (2297 МБ, папка без установки).
+- **Докачка компонентов (Base)** — `launcher/components.json` + `launcher/components.js`.
+  Движок выбирается сам: есть NVIDIA → CUDA (≈678 МБ), нет → CPU (≈24 МБ). Затем
+  модель (≈1 ГБ), затем фоном голос (≈262 МБ) и офис (≈100 МБ) — чат уже работает.
+  Каждый архив: докачка с места обрыва, проверка sha256, распаковка `tar.exe`
+  из System32, кэш в `%LOCALAPPDATA%\Bait\cache`. Источники: сначала официальные
+  (python.org, alphacephei, GitHub llama.cpp), затем наша копия в
+  `ZyxelCat/Bite-Appdistrib-rezerv-downloads`.
 - **А3.5. Окно и беседы** — таблицы markdown в ответах; память бесед
   (`data\bait-sessions.json`, кнопка «История», восстановление последней беседы);
   размер/позиция окна (`data\window.json`); горячие клавиши Ctrl+M (микрофон),

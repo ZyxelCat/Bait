@@ -10,6 +10,9 @@ const micBtn = document.getElementById("mic");
 const pbar = document.getElementById("pbar");
 const pmsg = document.getElementById("pmsg");
 const pspeed = document.getElementById("pspeed");
+const extraEl = document.getElementById("extra");
+const xtext = document.getElementById("xtext");
+const xbar = document.getElementById("xbar");
 
 let busy = false;
 let engineReady = false;
@@ -29,9 +32,22 @@ function setState(s) {
   if (downloading) {
     const pct = Math.max(0, Math.min(100, Number(s.pct) || 0));
     pbar.style.width = pct + "%";
-    pmsg.textContent = s.gotText ? `модель: ${s.gotText}` : "скачиваю модель";
+    const what = s.what || "модель";
+    pmsg.textContent = s.gotText ? `${what}: ${s.gotText}` : "скачиваю " + what;
     const speed = Number(s.mbps) || 0;
     pspeed.textContent = speed > 0 ? `${pct.toFixed(0)}% · ${speed.toFixed(1)} МБ/с` : `${pct.toFixed(0)}%`;
+  }
+
+  // фоновая докачка голоса и офиса: чат уже работает
+  if (s.extra && s.extra.title !== undefined) {
+    extraEl.className = "on";
+    const pct = Math.max(0, Math.min(100, Number(s.extra.pct) || 0));
+    const sp = Number(s.extra.speed) || 0;
+    const line = s.extra.text || `докачиваю ${s.extra.title} ${pct.toFixed(0)}%`;
+    xtext.textContent = line + (sp > 0 ? ` · ${sp.toFixed(1)} МБ/с` : "");
+    xbar.style.width = pct + "%";
+  } else {
+    extraEl.className = "";
   }
 
   if (ready) inputEl.focus();

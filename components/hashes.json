@@ -1,0 +1,42 @@
+﻿[
+    {
+        "name":  "cudart-cuda.zip",
+        "size":  391443627,
+        "sha256":  "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+    },
+    {
+        "name":  "engine-cpu.zip",
+        "size":  25116197,
+        "sha256":  "f685542d9bec82679a15ceeb10c339fe3b6040e95dfcd384907bf69dc64e9c2b"
+    },
+    {
+        "name":  "engine-cuda.zip",
+        "size":  319401664,
+        "sha256":  "4797397130a64965024088d1da1464b029553bf1ecbd3ea8da1d7e09bad7f01a"
+    },
+    {
+        "name":  "python-3.11.9-embed-amd64.zip",
+        "size":  11249023,
+        "sha256":  "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+    },
+    {
+        "name":  "silero-hub.zip",
+        "size":  35216607,
+        "sha256":  "85635ec8da731a46c4fbeebe695ebeb2b71c5f7bd5800b05ccd17eb3e957bb92"
+    },
+    {
+        "name":  "univer-cli.zip",
+        "size":  105109506,
+        "sha256":  "f8eae1c98b3ad600e79b89d25cada0a7777233a7e7fc020214c469b738f8a8a3"
+    },
+    {
+        "name":  "voice-pkgs.zip",
+        "size":  169804515,
+        "sha256":  "262aad806498b84b68a11823d7af6c0d979169348b78db5e52742b2f9104cc4d"
+    },
+    {
+        "name":  "vosk-model-small-ru-0.22.zip",
+        "size":  46236750,
+        "sha256":  "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
+    }
+]

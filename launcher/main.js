@@ -8,11 +8,14 @@ const agent = require("./agent");
 const voice = require("./voice");
 const sessions = require("./sessions").create(path.join(config.dataRoot, "bait-sessions.json"));
 const { download } = require("./download");
+const { create: createComponents } = require("./components");
+const COMPONENTS = require("./components.json");
 
 let win = null;
 let engine = null;
+let comps = null;
 let restartCount = 0;
-const state = { step: "boot", text: "запускаюсь", port: null, proxyPort: null, log: [] };
+const state = { step: "boot", text: "запускаюсь", port: null, proxyPort: null, extra: null, log: [] };
 
 // один экземпляр на пользователя
 if (!app.requestSingleInstanceLock()) {
@@ -120,24 +123,73 @@ async function boot() {
     log: (l) => pushLog(l),
     crash: (c) => onCrash(c),
   });
+  comps = createComponents(config, COMPONENTS, { log: (l) => pushLog(l) });
 
   try {
-    push({ step: "engine", text: "проверяю модель" });
+    // движок — самое важное: без него нет ответов
+    const engineId = await comps.pickEngine();
+    pushLog("движок: " + engineId + (engineId === "engine-cuda" ? " (нашлась видеокарта NVIDIA)" : " (видеокарты NVIDIA нет)"));
+    if (!comps.isReady(engineId)) {
+      push({ step: "download", what: "движок", text: "скачиваю движок" });
+      await comps.ensure([engineId], (pr) =>
+        push({
+          step: "download",
+          what: "движок",
+          text: pr.text || `скачиваю движок ${pr.pct || 0}%`,
+          pct: pr.pct,
+          mbps: pr.speed || 0,
+          gotText: pr.total ? `${fmtMb(pr.got)} из ${fmtMb(pr.total)}` : pr.text || "",
+        }),
+      );
+      pushLog("движок готов");
+    }
+    push({ step: "engine", text: "проверяю модель", pct: 0 });
     await ensureModel();
-    // распознавание речи грузит Vosk-модель около минуты — пусть греется фоном
-    voice.startServer(config, (l) => pushLog(l));
     push({ step: "engine", text: "ищу свободный порт" });
     const port = await engine.startEngine();
     push({ port });
     await engine.warmup();
     const proxyPort = await engine.startProxy();
     push({ proxyPort });
-    push({ step: "ready", text: "готов" });
+    push({ step: "ready", text: "готов", pct: 100 });
     pushLog(`[${new Date().toISOString().slice(11, 19)}] Байт готов: движок ${port}, прокси ${proxyPort}`);
+    // голос и офис — фоном, чат уже работает
+    backgroundExtras();
   } catch (err) {
-    push({ step: "error", text: String(err.message || err) });
+    push({ step: "error", text: String(err.message || err), extra: null });
     pushLog("ОШИБКА: " + String(err.message || err));
   }
+}
+
+// Докачка голоса и офиса после того, как чат уже работает.
+async function backgroundExtras() {
+  if (!comps) return;
+  const ids = ["voice", "univer"].filter((id) => !comps.isReady(id));
+  for (const id of ids) {
+    try {
+      push({ extra: { title: COMPONENTS.components[id].title, pct: 0, speed: 0 } });
+      await comps.install(id, (pr) =>
+        push({
+          extra: {
+            title: pr.title || COMPONENTS.components[id].title,
+            pct: pr.pct || 0,
+            speed: pr.speed || 0,
+            text: pr.text || "",
+          },
+        }),
+      );
+      pushLog("докачано: " + id);
+    } catch (e) {
+      pushLog("не удалось скачать " + id + ": " + (e.message || e));
+    }
+  }
+  push({ extra: null });
+  startVoiceServer();
+}
+
+function startVoiceServer() {
+  if (!comps || !comps.isReady("voice")) return;
+  voice.startServer(config, (l) => pushLog(l));
 }
 
 async function onCrash(c) {
@@ -178,19 +230,36 @@ async function ensureModel() {
     pushLog("проверка модели: " + e.message);
   }
 
-  push({ step: "download", text: "скачиваю модель (это один раз)", pct: 0, mbps: 0 });
-  pushLog("скачиваю модель: " + config.modelUrl);
-  await download(config.modelUrl, config.modelPath, ({ got, total, pct, speed }) => {
-    push({
-      step: "download",
-      text: `скачиваю модель ${pct.toFixed(0)}%`,
-      pct,
-      mbps: speed / 1024 / 1024,
-      gotText: total ? `${fmtMb(got)} из ${fmtMb(total)}` : fmtMb(got),
-    });
-  });
+  push({ step: "download", what: "модель", text: "скачиваю модель (это один раз)", pct: 0, mbps: 0 });
+  let done = false;
+  let lastErr = null;
+  for (const url of config.modelUrls || [config.modelUrl]) {
+    try {
+      pushLog("скачиваю модель: " + url);
+      await download(url, config.modelPath, ({ got, total, pct, speed }) => {
+        push({
+          step: "download",
+          what: "модель",
+          text: `скачиваю модель ${pct.toFixed(0)}%`,
+          pct,
+          mbps: speed / 1024 / 1024,
+          gotText: total ? `${fmtMb(got)} из ${fmtMb(total)}` : fmtMb(got),
+        });
+      });
+      const size = fs.statSync(config.modelPath).size;
+      if (size < MIN_MODEL_BYTES) throw new Error("модель скачалась не полностью (" + fmtMb(size) + ")");
+      done = true;
+      break;
+    } catch (e) {
+      lastErr = e;
+      pushLog("источник модели не подошёл: " + (e.message || e));
+      try {
+        fs.rmSync(config.modelPath, { force: true });
+      } catch {}
+    }
+  }
+  if (!done) throw new Error("не удалось скачать модель: " + (lastErr && (lastErr.message || lastErr)));
   const size = fs.statSync(config.modelPath).size;
-  if (size < MIN_MODEL_BYTES) throw new Error("модель скачалась не полностью (" + fmtMb(size) + ")");
   pushLog(`модель готова: ${fmtMb(size)}`);
   push({ pct: 100 });
 }
@@ -289,6 +358,7 @@ ipcMain.on("bait:stop", () => {
 // ---------- голос ----------
 ipcMain.handle("bait:voice-listen", async (e) => {
   if (state.step !== "ready") return { ok: false, text: "", error: "движок ещё не готов" };
+  if (comps && !comps.isReady("voice")) return { ok: false, text: "", error: "голос ещё докачивается, подожди" };
   if (busy) return { ok: false, text: "", error: "подожди, я ещё отвечаю" };
   const text = await voice.listen(config, (ev) => sendChat(e, { ...ev, type: "voice", kind: ev.type }));
   return { ok: !!text, text, error: text ? null : "не расслышал" };

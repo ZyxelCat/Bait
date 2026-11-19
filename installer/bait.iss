@@ -20,9 +20,9 @@
 #define NeedDiskMb 6
 #else
 #define OutName "Bait-Base-Internet-Setup-0.1.0"
-#define FlavorTitle "базовая версия, модель скачивается из интернета"
+#define FlavorTitle "базовая версия, остальное скачивается из интернета"
 #define ModelIncluded 0
-#define NeedDiskMb 6
+#define NeedDiskMb 5
 #endif
 
 [Setup]
@@ -71,9 +71,12 @@ Source: "{#SourceDir}\version"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\locales\*"; DestDir: "{app}\locales"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\voice\*"; DestDir: "{app}\voice"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+#if Flavor == "full"
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\voice-runtime\*"; DestDir: "{app}\voice-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc"
 Source: "{#SourceDir}\univer\*"; DestDir: "{app}\univer"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 #if ModelIncluded
 Source: "{#SourceDir}\models\*.gguf"; DestDir: "{app}\models"; Flags: ignoreversion
 #endif
@@ -97,11 +100,13 @@ Filename: "{app}\Bait.exe"; Description: "Запустить {#AppName}"; Flags:
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\db"
+Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\voice-runtime"
 Type: filesandordirs; Name: "{app}\univer"
 Type: filesandordirs; Name: "{app}\data"
 Type: files; Name: "{app}\models\*.gguf"
 Type: files; Name: "{app}\models\*.part"
+Type: files; Name: "{app}\.bait-*"
 
 [Code]
 type

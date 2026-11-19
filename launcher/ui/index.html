@@ -99,6 +99,12 @@
   #ptext { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #8b90a0; margin-bottom: 6px; }
   #pspeed { color: #6f7787; }
 
+  #extra { display: none; align-items: center; gap: 10px; padding: 6px 18px; border-bottom: 1px solid #242833; background: #15181e; }
+  #extra.on { display: flex; }
+  #xtext { font-size: 11.5px; color: #7f8697; white-space: nowrap; }
+  #xtrack { flex: 1; height: 4px; border-radius: 3px; background: #242833; overflow: hidden; }
+  #xbar { height: 100%; width: 0%; background: #3d6ee0; transition: width .25s linear; }
+
   #chat { flex: 1; overflow-y: auto; padding: 20px 18px 8px; display: flex; flex-direction: column; gap: 14px; }
   .msg { max-width: 780px; width: fit-content; white-space: pre-wrap; word-break: break-word; }
   .msg.user { align-self: flex-end; background: #2a3b66; border: 1px solid #35508f; padding: 10px 14px; border-radius: 14px 14px 4px 14px; }
@@ -218,6 +224,11 @@
   <div id="progress">
     <div id="ptext"><span id="pmsg">скачиваю модель</span><span id="pspeed"></span></div>
     <div id="ptrack"><div id="pbar"></div></div>
+  </div>
+
+  <div id="extra">
+    <span id="xtext">докачиваю</span>
+    <div id="xtrack"><div id="xbar"></div></div>
   </div>
 
   <div id="chat">
