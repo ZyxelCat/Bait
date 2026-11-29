@@ -1,6 +1,6 @@
 {
-  "version": "0.1.12",
-  "url": "https://github.com/ZyxelCat/Bait/releases/download/v0.1.12/Bait-Base-Internet-Setup-0.1.12.exe",
-  "notes": "Курсы монет всегда с жирными названиями; «цены на крипту» показывает популярные монеты",
-  "sha256": "bf459739032962c29e8cb2f3105713505446ff645e0de9afff98eb4257244682"
+  "version": "0.1.13",
+  "url": "https://github.com/ZyxelCat/Bait/releases/download/v0.1.13/Bait-Base-Internet-Setup-0.1.13.exe",
+  "notes": "Топ монет по капитализации: «топ 10», «топ 50», «топ 100» — с ценами и жирными названиями",
+  "sha256": "4649321a35215f0b70ea3b0298b843851fe2e6312a24914280a930b1e04a0f78"
 }
