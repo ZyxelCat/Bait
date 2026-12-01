@@ -1,6 +1,6 @@
 {
-  "version": "0.1.13",
-  "url": "https://github.com/ZyxelCat/Bait/releases/download/v0.1.13/Bait-Base-Internet-Setup-0.1.13.exe",
-  "notes": "Топ монет по капитализации: «топ 10», «топ 50», «топ 100» — с ценами и жирными названиями",
-  "sha256": "4649321a35215f0b70ea3b0298b843851fe2e6312a24914280a930b1e04a0f78"
+  "version": "0.1.14",
+  "url": "https://github.com/ZyxelCat/Bait/releases/download/v0.1.14/Bait-Base-Internet-Setup-0.1.14.exe",
+  "notes": "Радио: кнопка «Радио» и голосом/текстом — 25 бесплатных станций, громкость, плей/стоп, следующая/предыдущая, выбор по стилю.",
+  "sha256": "4ef9ab11891689f3a44c52fe07518ef00d68ca643ad4bcf8cc8079af558bb6f1"
 }
