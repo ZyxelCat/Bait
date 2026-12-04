@@ -3,34 +3,34 @@
   "parts": {
     "engine-cpu": {
       "file": "engine-cpu.zip",
-      "size": 25219691,
-      "version": "b12716",
-      "sha256": "3be4f4801c4804abbae1231cfc4aff8bfe8abae21df3f1ca3b4b550057871324",
+      "size": 25598826,
+      "version": "b12973",
+      "sha256": "617e10f8d9ad0029660fa2507c330e2141f98fb29c8712af6f4e4af7a2b3785f",
       "dest": "engine",
       "urls": [
-        "https://github.com/ZyxelCat/Bait/releases/download/engine-b12716/llama-b12716-bin-win-cpu-x64.zip",
+        "https://github.com/ZyxelCat/Bait/releases/download/engine-b12973/llama-b12973-bin-win-cpu-x64.zip",
         "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-win-cpu-x64.zip"
       ]
     },
     "engine-cuda": {
       "file": "engine-cuda.zip",
-      "size": 358605327,
-      "version": "b12716",
-      "sha256": "2bf3a5b7f4862ce0b82ecfe35b3ef1e9b2b0fe6a878c1908dccc73baa0c216bc",
+      "size": 375547479,
+      "version": "b12973",
+      "sha256": "a66111df88e53aef4cfb17309be34b5f368b8a072168efbf8764b49a7dff7aa2",
       "dest": "engine",
       "urls": [
-        "https://github.com/ZyxelCat/Bait/releases/download/engine-b12716/llama-b12716-bin-win-cuda-12.4-x64.zip",
+        "https://github.com/ZyxelCat/Bait/releases/download/engine-b12973/llama-b12973-bin-win-cuda-12.4-x64.zip",
         "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-win-cuda-12.4-x64.zip"
       ]
     },
     "cudart-cuda": {
       "file": "cudart-cuda.zip",
       "size": 391443627,
-      "version": "b12716",
+      "version": "b12973",
       "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
       "dest": "engine",
       "urls": [
-        "https://github.com/ZyxelCat/Bait/releases/download/engine-b12716/cudart-llama-bin-win-cuda-12.4-x64.zip",
+        "https://github.com/ZyxelCat/Bait/releases/download/engine-b12973/cudart-llama-bin-win-cuda-12.4-x64.zip",
         "https://github.com/ggml-org/llama.cpp/releases/download/b12376/cudart-llama-bin-win-cuda-12.4-x64.zip"
       ]
     },
