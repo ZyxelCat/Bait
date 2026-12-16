@@ -1,0 +1,12 @@
+const fs = require("fs");
+const p = "C:/BaitDev/launcher/tools/recipes/data/my.js";
+let s = fs.readFileSync(p, "utf8");
+s = s.replace("Отak-отak", "Отак-отак").replace('["Тех тарик", "напиток"', '["Чай тарик", "напиток"').replace('["Тех тарик", "второе"', '["Чай тарик", "второе"');
+fs.writeFileSync(p, s, "utf8");
+delete require.cache[require.resolve(p)];
+const a = require(p);
+const c = {};
+for (const r of a) c[r[1]] = (c[r[1]] || 0) + 1;
+console.log(a.length, JSON.stringify(c));
+const bad = a.filter((r) => /[A-Za-z]/.test(r[0]));
+console.log("latin:", bad.map((r) => r[0]).join(", "));

@@ -7,6 +7,7 @@ const { spawn, execFile } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const stress = require("./stress");
 
 const SPEAK_SCRIPT = path.join(__dirname, "voice", "speak.ps1");
 const VOICES_SCRIPT = path.join(__dirname, "voice", "voices.ps1");
@@ -40,14 +41,55 @@ const stt = {
   ready: false,
   starting: null,
   pending: null, // { resolve, onEvent, timer }
+  waiters: [], // те, кто ждёт готовности уже запущенного сервиса
   buffer: "",
   lastError: null,
 };
 
+// Когда процесс уже запущен, но модель ещё грузится (большая Vosk — до 2 минут),
+// кнопка «Голос» раньше отвечала мгновенным «не расслышал». Теперь ждём готовности.
+function sttWaitReady(timeoutMs) {
+  if (stt.ready) return Promise.resolve(true);
+  if (!stt.proc) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const w = { resolve, timer: null };
+    w.timer = setTimeout(() => {
+      stt.waiters = stt.waiters.filter((x) => x !== w);
+      resolve(false);
+    }, timeoutMs);
+    stt.waiters.push(w);
+  });
+}
+
+function sttFlushWaiters(val) {
+  const ws = stt.waiters;
+  stt.waiters = [];
+  for (const w of ws) {
+    clearTimeout(w.timer);
+    w.resolve(val);
+  }
+}
+
+// stdin может быть уже закрыт, если процесс успел выйти (при закрытии окна):
+// запись в мёртвый поток даёт асинхронную ошибку EPIPE и роняет главный процесс.
+function pipeAlive(p) {
+  return !!(p && p.stdin && !p.stdin.destroyed && p.stdin.writable && p.exitCode === null && !p.killed);
+}
+
 function sttSend(cmd) {
-  if (!stt.proc || !stt.proc.stdin.writable) return false;
+  if (!pipeAlive(stt.proc)) return false;
   try {
     stt.proc.stdin.write(cmd + "\n");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sileroSend(obj) {
+  if (!pipeAlive(silero.proc)) return false;
+  try {
+    silero.proc.stdin.write(JSON.stringify(obj) + "\n");
     return true;
   } catch {
     return false;
@@ -78,6 +120,7 @@ function sttOnLine(line) {
   }
   if (j.ready === true) {
     stt.ready = true;
+    sttFlushWaiters(true);
     if (stt.starting) {
       stt.starting.resolve(true);
       stt.starting = null;
@@ -86,6 +129,7 @@ function sttOnLine(line) {
   }
   if (j.ready === false) {
     stt.lastError = j.error || "не загрузилась модель распознавания";
+    sttFlushWaiters(false);
     if (stt.starting) {
       stt.starting.resolve(false);
       stt.starting = null;
@@ -100,7 +144,7 @@ function sttOnLine(line) {
  * Возвращает Promise<boolean> — готов ли.
  */
 function startServer(cfg, log) {
-  if (stt.proc) return Promise.resolve(stt.ready);
+  if (stt.proc) return sttWaitReady(180000);
   if (stt.starting) return stt.starting.promise;
 
   let resolveFn;
@@ -117,6 +161,7 @@ function startServer(cfg, log) {
 
   const args = pythonArgs(cfg, script, ["--serve", "--max-seconds", "20", "--silence", "1.5"]);
   if (cfg.sttModel) args.push("--model", cfg.sttModel);
+  if (cfg.sttModelEn) args.push("--model-en", cfg.sttModelEn);
   let proc;
   try {
     proc = spawn(cfg.pythonExe, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
@@ -129,11 +174,13 @@ function startServer(cfg, log) {
   stt.proc = proc;
   stt.ready = false;
   stt.buffer = "";
+  proc.stdin.on("error", () => {});
 
   proc.on("error", (e) => {
     if (log) log("распознавание не запустилось: " + e.message);
     stt.proc = null;
     stt.ready = false;
+    sttFlushWaiters(false);
     if (stt.starting) {
       stt.starting.resolve(false);
       stt.starting = null;
@@ -156,6 +203,7 @@ function startServer(cfg, log) {
   proc.on("exit", (code) => {
     stt.proc = null;
     stt.ready = false;
+    sttFlushWaiters(false);
     if (stt.starting) {
       stt.starting.resolve(false);
       stt.starting = null;
@@ -246,9 +294,358 @@ function cleanForSpeech(text) {
   t = t.replace(/[*_#>]+/g, " ");
   t = t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
   t = t.replace(/[|]/g, ", ");
-  t = t.replace(/\s+/g, " ").trim();
-  if (t.length > 700) t = t.slice(0, 700).replace(/\s+\S*$/, "") + "… дальше на экране.";
+  // оставляем границы строк: по ним голос делает паузу между новостями
+  t = t.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
+  // в чате английские слова остаются как есть, а на слух их надо прочитать по-русски
+  t = englishForSpeech(t).replace(/[^\S\n]+/g, " ").trim();
+  // длинные ответы (например, 12 новостей) читаем целиком, но без бесконечности
+  if (t.length > 3000) t = t.slice(0, 3000).replace(/\s+\S*$/, "") + "… дальше на экране.";
   return t;
+}
+
+// ---------- английские слова в озвучке ----------
+// Русский голос не читает латиницу: слово просто пропадает или звучит обрывком.
+// Поэтому для озвучки переводим известные термины, а остальное читаем русскими буквами.
+const EN_TERMS = {
+  bitcoin: "биткоин",
+  btc: "биткоин",
+  ethereum: "эфириум",
+  eth: "эфириум",
+  ether: "эфир",
+  solana: "солана",
+  binance: "бинанс",
+  bnb: "бинанс коин",
+  ton: "тон",
+  toncoin: "тонкоин",
+  telegram: "телеграм",
+  tether: "тетер",
+  usdt: "ю-эс-ди-ти",
+  usdc: "ю-эс-ди-си",
+  ripple: "рипл",
+  xrp: "икс-ар-пи",
+  dogecoin: "доджкоин",
+  cardano: "кардано",
+  polkadot: "полкадот",
+  avalanche: "аваланч",
+  polygon: "полигон",
+  arbitrum: "арбитрум",
+  chainlink: "чейнлинк",
+  litecoin: "лайткоин",
+  monero: "монеро",
+  tron: "трон",
+  shiba: "шиба",
+  coinbase: "коинбейс",
+  kraken: "кракен",
+  sec: "комиссия по ценным бумагам",
+  etf: "биржевой фонд",
+  fed: "федеральная резервная система",
+  fomc: "комитет по открытым рынкам",
+  gdp: "валовой внутренний продукт",
+  cpi: "индекс потребительских цен",
+  ai: "искусственный интеллект",
+  api: "эй-пи-ай",
+  nft: "эн-эф-ти",
+  defi: "дефи",
+  dao: "дао",
+  ico: "ай-си-о",
+  ceo: "генеральный директор",
+  cfo: "финансовый директор",
+  congress: "конгресс",
+  congressional: "конгресса",
+  senator: "сенатор",
+  senators: "сенаторы",
+  senate: "сенат",
+  representative: "представитель",
+  house: "палата представителей",
+  white: "белый",
+  trump: "трамп",
+  biden: "байден",
+  harris: "харрис",
+  musk: "маск",
+  elon: "илон",
+  putin: "путин",
+  zelensky: "зеленский",
+  european: "европейский",
+  europe: "европа",
+  america: "америка",
+  american: "американский",
+  china: "китай",
+  chinese: "китайский",
+  japan: "япония",
+  japanese: "японский",
+  dollar: "доллар",
+  dollars: "долларов",
+  euro: "евро",
+  pound: "фунт",
+  yen: "иена",
+  court: "суд",
+  judge: "судья",
+  justice: "правосудие",
+  federal: "федеральный",
+  reserve: "резерв",
+  inflation: "инфляция",
+  rate: "ставка",
+  rates: "ставки",
+  market: "рынок",
+  markets: "рынки",
+  price: "цена",
+  prices: "цены",
+  rally: "ралли",
+  bull: "бычий",
+  bear: "медвежий",
+  trade: "торговля",
+  trader: "трейдер",
+  trading: "торговля",
+  exchange: "биржа",
+  wallet: "кошелёк",
+  mining: "майнинг",
+  miner: "майнер",
+  halving: "халвинг",
+  blockchain: "блокчейн",
+  crypto: "крипта",
+  cryptocurrency: "криптовалюта",
+  token: "токен",
+  tokens: "токены",
+  coin: "монета",
+  coins: "монеты",
+  hack: "взлом",
+  hacked: "взломан",
+  hacker: "хакер",
+  lawsuit: "иск",
+  regulation: "регулирование",
+  report: "отчёт",
+  news: "новости",
+  update: "обновление",
+  launch: "запуск",
+  partnership: "партнёрство",
+  approval: "одобрение",
+  rejected: "отклонён",
+  approved: "одобрен",
+  cat: "кот",
+  cats: "коты",
+  dog: "собака",
+  dogs: "собаки",
+  house: "дом",
+  home: "дом",
+  going: "идёт",
+  go: "идти",
+  went: "пошёл",
+  came: "пришёл",
+  said: "сказал",
+  says: "говорит",
+  hello: "привет",
+  world: "мир",
+  love: "любовь",
+  money: "деньги",
+  bank: "банк",
+  banks: "банки",
+  government: "правительство",
+  president: "президент",
+  minister: "министр",
+  war: "война",
+  peace: "мир",
+  oil: "нефть",
+  gas: "газ",
+  gold: "золото",
+  stock: "акция",
+  stocks: "акции",
+  shares: "акции",
+  company: "компания",
+  companies: "компании",
+  billion: "миллиард",
+  million: "миллион",
+  percent: "процентов",
+  today: "сегодня",
+  tomorrow: "завтра",
+  yesterday: "вчера",
+  week: "неделя",
+  month: "месяц",
+  year: "год",
+  good: "хорошо",
+  bad: "плохо",
+  big: "большой",
+  small: "маленький",
+  new: "новый",
+  old: "старый",
+  first: "первый",
+  last: "последний",
+  top: "топ",
+  more: "больше",
+  less: "меньше",
+  up: "вверх",
+  down: "вниз",
+  all: "все",
+  time: "время",
+  day: "день",
+  night: "ночь",
+  morning: "утро",
+  people: "люди",
+  person: "человек",
+  country: "страна",
+  city: "город",
+  water: "вода",
+  food: "еда",
+  car: "машина",
+  book: "книга",
+  work: "работа",
+  school: "школа",
+  friend: "друг",
+  family: "семья",
+  the: "",
+  and: "и",
+  of: "",
+  to: "",
+  in: "в",
+  on: "на",
+  for: "для",
+  with: "с",
+  is: "это",
+  are: "это",
+  was: "был",
+  were: "были",
+  be: "быть",
+  been: "был",
+  not: "не",
+  have: "есть",
+  has: "есть",
+  had: "имел",
+  will: "будет",
+  would: "бы",
+  can: "может",
+  could: "мог",
+  should: "должен",
+  may: "может",
+  might: "может",
+  must: "должен",
+  this: "этот",
+  that: "тот",
+  these: "эти",
+  those: "те",
+  it: "оно",
+  at: "в",
+  from: "из",
+  by: "к",
+  as: "как",
+  than: "чем",
+  then: "тогда",
+  there: "там",
+  their: "их",
+  they: "они",
+  we: "мы",
+  you: "ты",
+  i: "я",
+  he: "он",
+  she: "она",
+  his: "его",
+  her: "её",
+  its: "его",
+  our: "наш",
+  my: "мой",
+  me: "мне",
+  us: "нам",
+  them: "им",
+  who: "кто",
+  what: "что",
+  when: "когда",
+  where: "где",
+  why: "почему",
+  how: "как",
+  but: "но",
+  or: "или",
+  if: "если",
+  because: "потому что",
+  about: "о",
+  after: "после",
+  before: "до",
+  over: "над",
+  under: "под",
+  between: "между",
+  during: "во время",
+  against: "против",
+  while: "пока",
+  also: "также",
+  just: "просто",
+  only: "только",
+  very: "очень",
+  now: "сейчас",
+  still: "всё ещё",
+  even: "даже",
+  translate: "переведи",
+  translation: "перевод",
+  a: "",
+  an: "",
+  am: "",
+  do: "делать",
+  does: "делает",
+  did: "сделал",
+  "don't": "не",
+  "can't": "не может",
+  "it's": "это",
+  "i'm": "я",
+  "that's": "это",
+  don: "не",
+  cannot: "не может",
+  know: "знаю",
+  knew: "знал",
+  think: "думаю",
+  want: "хочу",
+  need: "нужно",
+  like: "нравится",
+  see: "вижу",
+  look: "смотреть",
+  make: "делать",
+  take: "взять",
+  give: "дать",
+  come: "приходить",
+  get: "получить",
+  your: "твой",
+  apple: "яблоко",
+  tree: "дерево",
+  sun: "солнце",
+  sky: "небо",
+  rain: "дождь",
+  snow: "снег",
+  wind: "ветер",
+};
+
+const EN_LETTERS = {
+  a: "эй", b: "би", c: "си", d: "ди", e: "и", f: "эф", g: "джи", h: "эйч",
+  i: "ай", j: "джей", k: "кей", l: "эл", m: "эм", n: "эн", o: "оу", p: "пи",
+  q: "кью", r: "ар", s: "эс", t: "ти", u: "ю", v: "ви", w: "дабл-ю",
+  x: "экс", y: "уай", z: "зет",
+};
+
+const EN_RULES = [
+  [/sh/g, "ш"], [/ch/g, "ч"], [/ph/g, "ф"], [/th/g, "т"], [/ck/g, "к"],
+  [/qu/g, "кв"], [/oo/g, "у"], [/ee/g, "и"], [/ea/g, "и"], [/ai/g, "эй"],
+  [/ay/g, "эй"], [/ey/g, "ей"], [/ou/g, "оу"], [/au/g, "ау"], [/x/g, "кс"],
+  [/j/g, "дж"], [/w/g, "в"], [/c(?=[eiy])/g, "с"], [/c/g, "к"],
+  [/a/g, "а"], [/e/g, "е"], [/i/g, "и"], [/o/g, "о"], [/u/g, "у"],
+  [/y/g, "и"], [/g/g, "г"], [/h/g, "х"], [/b/g, "б"], [/d/g, "д"], [/f/g, "ф"],
+  [/k/g, "к"], [/l/g, "л"], [/m/g, "м"], [/n/g, "н"], [/p/g, "п"], [/r/g, "р"],
+  [/s/g, "с"], [/t/g, "т"], [/v/g, "в"], [/z/g, "з"], [/q/g, "к"],
+];
+
+function translitWord(w) {
+  let s = String(w).toLowerCase();
+  for (const [re, to] of EN_RULES) s = s.replace(re, to);
+  return s.replace(/(.)\1+/g, "$1");
+}
+
+function englishForSpeech(text) {
+  return String(text || "").replace(/\b[A-Za-z][A-Za-z'’\-]*\b/g, (word) => {
+    const low = word.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(EN_TERMS, low)) return EN_TERMS[low];
+    // аббревиатуры читаем по буквам: BTC, ETF, SEC
+    if (/^[A-Z]{2,5}$/.test(word)) {
+      return word
+        .toLowerCase()
+        .split("")
+        .map((c) => EN_LETTERS[c] || c)
+        .join(" ");
+    }
+    return translitWord(word);
+  });
 }
 
 // ---------- числа словами (нейроголос Silero не читает цифры) ----------
@@ -381,6 +778,24 @@ function numbersToWords(text) {
     if (s) out += " " + numToWords(Number(s));
     return " " + out + " ";
   });
+  // единицы измерения: «500 г» → «500 грамм», «250 мл» → «250 миллилитров», «178 ккал» → «178 калорий»
+  t = t.replace(/\b(\d{4})\s*г\./g, "$1 год");
+  t = t.replace(
+    /(\d+(?:[.,]\d+)?)\s*(ккал|мл|мг|кг|гр|г|л|шт)\.?(?![а-яёa-z])/gi,
+    (m, num, unit) => {
+      const n = Number(String(num).replace(",", "."));
+      const u = String(unit).toLowerCase();
+      // «2026 г.» — это год, а не граммы
+      if ((u === "г" || u === "гр") && n >= 1000) return m;
+      if (u === "ккал") return " " + num + " " + plural(n, "калория", "калории", "калорий") + " ";
+      if (u === "мл") return " " + num + " " + plural(n, "миллилитр", "миллилитра", "миллилитров") + " ";
+      if (u === "мг") return " " + num + " " + plural(n, "миллиграмм", "миллиграмма", "миллиграммов") + " ";
+      if (u === "кг") return " " + num + " " + plural(n, "килограмм", "килограмма", "килограммов") + " ";
+      if (u === "л") return " " + num + " " + plural(n, "литр", "литра", "литров") + " ";
+      if (u === "шт") return " " + num + " " + plural(n, "штука", "штуки", "штук") + " ";
+      return " " + num + " " + plural(n, "грамм", "грамма", "грамм") + " ";
+    },
+  );
   // проценты
   t = t.replace(/(-?\d+(?:[.,]\d+)?)\s*%/g, (m, num) => {
     const n = Number(String(num).replace(",", "."));
@@ -388,11 +803,25 @@ function numbersToWords(text) {
     const p = Number.isInteger(n) ? plural(n, "процент", "процента", "процентов") : "процента";
     return " " + words + " " + p + " ";
   });
+  // знаки действий — словами. Иначе Silero не читает «-» и «=» и теряет часть фразы,
+  // а пример «2932 - 2000 = 932» должен звучать целиком:
+  // «две тысячи девятьсот тридцать два минус две тысячи будет девятьсот тридцать два»
+  t = t.replace(/(\d)\s*[-−–—]\s*(\d)/g, "$1 минус $2");
+  t = t.replace(/\s*[×*]\s*/g, " умножить на ");
+  // «·» в КБЖУ — это разделитель, а не умножение
+  t = t.replace(/\s*[·•]\s*/g, ", ");
+  // «~178» — примерно
+  t = t.replace(/~\s*(?=\d)/g, "около ");
+  t = t.replace(/\s*÷\s*/g, " разделить на ");
+  t = t.replace(/([\d)])\s*\/\s*(\d)/g, "$1 разделить на $2");
+  t = t.replace(/\s*\^\s*/g, " в степени ");
+  t = t.replace(/\s*√\s*/g, " корень из ");
+  t = t.replace(/\s*=\s*/g, " будет ");
+  t = t.replace(/\s*\+\s*/g, " плюс ");
   // обычные числа
   t = t.replace(/-?\d+(?:[.,]\d+)?/g, (m) => " " + numWordsSmart(m) + " ");
   // лишние символы
   t = t.replace(/[№#]/g, " ");
-  t = t.replace(/\+/g, " плюс ");
   t = t.replace(/[()\[\]]/g, " ");
   t = t.replace(/\s+([,.;:!?])/g, "$1");
   return t.replace(/\s+/g, " ").trim();
@@ -452,13 +881,14 @@ function speakSapi(cfg, clean, onEvent) {
     return;
   }
 
+  const sapiVoice = String(cfg.voiceName || "").startsWith("silero:") ? "" : cfg.voiceName || "";
   const args = [
     "-NoProfile",
     "-ExecutionPolicy", "Bypass",
     "-WindowStyle", "Hidden",
     "-File", SPEAK_SCRIPT,
     "-TextFile", file,
-    "-VoiceName", cfg.voiceName || "",
+    "-VoiceName", sapiVoice,
     "-Rate", String(cfg.voiceRate || 0),
   ];
 
@@ -564,6 +994,7 @@ function startSilero(cfg) {
   silero.proc = proc;
   silero.ready = false;
   silero.buffer = "";
+  proc.stdin.on("error", () => {});
 
   proc.on("error", () => {
     silero.proc = null;
@@ -615,6 +1046,7 @@ function sileroSay(cfg, text, speaker) {
   return startSilero(cfg).then((ok) => {
     if (!ok || !silero.proc) return null;
     const out = tmpFile("tts-" + Date.now()) + ".wav";
+    const rate = Math.max(-10, Math.min(10, Number(cfg.voiceRate) || 0));
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         if (silero.pending) {
@@ -626,9 +1058,7 @@ function sileroSay(cfg, text, speaker) {
         timer,
         resolve: (j) => resolve(j && j.ok ? out : null),
       };
-      try {
-        silero.proc.stdin.write(JSON.stringify({ text, out, speaker }) + "\n");
-      } catch {
+      if (!sileroSend({ text, out, speaker, rate })) {
         silero.pending = null;
         clearTimeout(timer);
         resolve(null);
@@ -639,11 +1069,21 @@ function sileroSay(cfg, text, speaker) {
 
 async function speakSilero(cfg, speaker, clean, onEvent, gen) {
   if (onEvent) onEvent({ type: "speak_start" });
-  // Silero не читает цифры («12:34» вообще даёт пустой wav) — переводим их в слова
-  const sayText = numbersToWords(clean) || clean;
+  // Silero не читает цифры («12:34» вообще даёт пустой wav) — переводим их в слова.
+  // Границы строк превращаем в маркер: по нему сервис вставит паузу между новостями.
+  // Номер новости («1.») помечаем отдельным маркером — после него пауза 1 секунда.
+  const numbered = clean
+    .replace(/^(\d+)[.)]\s+/gm, "$1. \u0002")
+    .replace(/\n+/g, " \u0001 ");
+  const sayText = (numbersToWords(numbered) || numbered)
+    .replace(/[ \t]+/g, " ")
+    .trim();
+  // Silero понимает «+» перед ударной гласной: «белк+и», «б+елки».
+  // Разбираем омографы по смыслу фразы (stress.js), иначе голос путает.
+  const stressedText = stress.apply(sayText);
   let wav = null;
   try {
-    wav = await sileroSay(cfg, sayText, speaker);
+    wav = await sileroSay(cfg, stressedText, speaker);
   } catch {
     wav = null;
   }
@@ -708,9 +1148,7 @@ async function voiceChoices() {
 function stop() {
   stopSpeak();
   if (silero.proc) {
-    try {
-      silero.proc.stdin.write(JSON.stringify({ quit: true }) + "\n");
-    } catch {}
+    sileroSend({ quit: true });
     const pid = silero.proc.pid;
     setTimeout(() => {
       if (silero.proc && silero.proc.pid === pid) {
@@ -741,6 +1179,7 @@ module.exports = {
   stopSpeak,
   startServer,
   cleanForSpeech,
+  englishForSpeech,
   listVoices,
   voiceChoices,
   numbersToWords,

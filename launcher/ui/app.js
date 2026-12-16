@@ -7,6 +7,8 @@ const sendBtn = document.getElementById("send");
 const stopBtn = document.getElementById("stop");
 const progressEl = document.getElementById("progress");
 const micBtn = document.getElementById("mic");
+const attachBtn = document.getElementById("attach");
+const attachBar = document.getElementById("attachBar");
 const pbar = document.getElementById("pbar");
 const pmsg = document.getElementById("pmsg");
 const pspeed = document.getElementById("pspeed");
@@ -19,7 +21,10 @@ let engineReady = false;
 let micBusy = false;
 let botEl = null;
 let botRaw = "";
+let botFile = null;
 let hasMessages = false;
+let lastSentText = ""; // чтобы вернуть текст в поле, если движок ещё не готов
+let attachFiles = []; // прикреплённые файлы: [{path, name, size, kind}]
 
 // ---------- статус ----------
 function setState(s) {
@@ -96,6 +101,7 @@ function inlineMd(s) {
   t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
   t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
   t = t.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+  t = t.replace(/\[([^\]]+)\]\(bait:\?d=([^)\s]+)\)/g, '<a href="#" data-recipe="$2">$1</a>');
   t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="#" data-href="$2">$1</a>');
   return t;
 }
@@ -225,6 +231,7 @@ function plainForSpeech(text) {
 }
 
 function addMsgActions(el, text) {
+  if (el.querySelector(".actions")) return;
   const raw = String(text == null ? "" : text);
   const said = plainForSpeech(raw);
   if (!said && !raw.trim()) return;
@@ -237,6 +244,12 @@ function addMsgActions(el, text) {
     b.textContent = "▶ прослушать";
     b.onclick = () => window.bait.voiceSpeak(said);
     box.appendChild(b);
+    const s = document.createElement("button");
+    s.type = "button";
+    s.title = "остановить чтение вслух";
+    s.textContent = "■ стоп";
+    s.onclick = () => { window.bait.voiceStop(); radioDuck("tts", false); };
+    box.appendChild(s);
   }
   const c = document.createElement("button");
   c.type = "button";
@@ -254,6 +267,66 @@ function addMsgActions(el, text) {
   };
   box.appendChild(c);
   el.appendChild(box);
+}
+
+function addRadioActions(el) {
+  if (!el || el.querySelector(".actions")) return;
+  const box = document.createElement("div");
+  box.className = "actions radio-actions";
+  const mk = (label, title, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = title;
+    b.textContent = label;
+    b.onclick = fn;
+    box.appendChild(b);
+    return b;
+  };
+  mk("▶", "играть радио", () => {
+    if (radioCur) radioPlayStation(radioCur, false);
+    else if (radioData.stations.length) radioPlayStation(radioData.stations[0], false);
+  });
+  mk("■", "остановить радио", () => radioStopNow(true));
+  mk("⏮", "предыдущая станция", () => radioStep(-1));
+  mk("⏭", "следующая станция", () => radioStep(1));
+  const recBtn = mk("●", "запись эфира на рабочий стол", () => radioToggleRec());
+  recBtn.classList.add("radio-rec-act");
+  mk("−", "тише на 10 процентов", () => radioSetVolume(radioVolume - 0.1, true));
+  mk("+", "громче на 10 процентов", () => radioSetVolume(radioVolume + 0.1, true));
+  mk("все радиостанции", "список всех станций", () => radioOpenAll());
+  const now = document.createElement("span");
+  now.className = "radio-now";
+  now.title = "сейчас играет";
+  box.appendChild(now);
+  el.appendChild(box);
+  updateRadioLabels();
+}
+
+// название текущей станции во всех видимых радио-ответах
+function updateRadioLabels() {
+  const name = radioCur ? radioCur.name : "станция не выбрана";
+  for (const el of document.querySelectorAll(".radio-now")) {
+    if (el.textContent !== name) el.textContent = name;
+    if (el.title !== name) el.title = "сейчас играет: " + name;
+  }
+  for (const b of document.querySelectorAll(".radio-rec-act")) {
+    const label = radioRecActive ? "■" : "●";
+    if (b.textContent !== label) b.textContent = label;
+    b.classList.toggle("on", radioRecActive);
+  }
+}
+
+function radioOpenAll() {
+  voicePanel.classList.remove("on");
+  histPanel.classList.remove("on");
+  radioPanel.classList.add("on");
+  radioInit().then(() => {
+    radioGenre = "все";
+    radioStylesEl.style.display = "block";
+    radioStyleChk.checked = true;
+    radioBuildGenres();
+    radioBuildList();
+  });
 }
 
 // оставлено для старых мест вызова
@@ -281,7 +354,47 @@ function setLastToolResult(text) {
   const tools = chatEl.querySelectorAll(".tool .res");
   if (!tools.length) return;
   const last = tools[tools.length - 1];
-  last.textContent = " — " + String(text).replace(/\s+/g, " ").slice(0, 160);
+  rememberNewsLinks(text);
+  const lines = String(text == null ? "" : text).split("\n").filter((l) => l.trim());
+  const short = lines.slice(0, 3).join(" ") + (lines.length > 3 ? " …" : "");
+  // ссылки [заголовок](адрес) показываем как кликабельные, а не как длинный текст
+  last.innerHTML = " — " + inlineMd(short);
+}
+
+// ссылки из последнего результата инструмента: чтобы заголовки в ответе
+// модели становились ссылками, даже если она переписала или обрезала адрес
+let newsLinks = [];
+function rememberNewsLinks(text) {
+  const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  const arr = [];
+  let m;
+  const s = String(text == null ? "" : text);
+  while ((m = re.exec(s))) arr.push({ t: m[1].trim(), u: m[2] });
+  if (arr.length) newsLinks = arr;
+}
+
+function fixNewsMarkdown(text) {
+  if (!newsLinks.length) return text;
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || !/https?:\/\//.test(line) && !newsLinks.some((x) => line.includes(x.t))) return line;
+      const existing = line.match(/\[([^\]]+)\]\((https?:\/\/[^)\s]*)\)?/);
+      if (existing) {
+        const title = existing[1].trim();
+        const url = existing[2];
+        const full = newsLinks.find(
+          (x) => x.u.startsWith(url) || x.t.includes(title) || title.startsWith(x.t.slice(0, 25)),
+        );
+        if (full) return line.replace(existing[0], `[${full.t}](${full.u})`);
+        return line;
+      }
+      const plain = line.replace(/^\s*\d+[.)]\s*/, "").trim();
+      const hit = newsLinks.find((x) => x.t === plain || (plain.length > 15 && x.t.startsWith(plain.slice(0, 15))));
+      if (hit) return line.replace(plain, `[${hit.t}](${hit.u})`);
+      return line;
+    })
+    .join("\n");
 }
 
 function updateButtons() {
@@ -289,25 +402,113 @@ function updateButtons() {
   stopBtn.style.display = busy ? "inline-block" : "none";
   sendBtn.style.display = busy ? "none" : "inline-block";
   micBtn.disabled = !engineReady;
+  attachBtn.disabled = busy;
+}
+
+// ---------- вложенные файлы ----------
+function fmtSize(n) {
+  const x = Number(n) || 0;
+  if (x >= 1048576) return (x / 1048576).toFixed(1) + " МБ";
+  if (x >= 1024) return Math.round(x / 1024) + " КБ";
+  return x + " Б";
+}
+
+function renderAttach() {
+  attachBar.innerHTML = "";
+  attachBar.classList.toggle("on", attachFiles.length > 0);
+  attachBtn.classList.toggle("on", attachFiles.length > 0);
+  attachFiles.forEach((f, i) => {
+    const chip = document.createElement("div");
+    chip.className = "attach-chip";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = f.name + (f.size ? " · " + fmtSize(f.size) : "");
+    name.title = f.path;
+    const x = document.createElement("button");
+    x.type = "button";
+    x.textContent = "✕";
+    x.title = "убрать";
+    x.addEventListener("click", () => {
+      attachFiles.splice(i, 1);
+      renderAttach();
+    });
+    chip.appendChild(name);
+    chip.appendChild(x);
+    attachBar.appendChild(chip);
+  });
+}
+
+async function pickAttach() {
+  if (busy) return;
+  try {
+    const list = await window.bait.attachPick();
+    if (!list || !list.length) return;
+    for (const f of list) {
+      if (!attachFiles.some((x) => x.path === f.path)) attachFiles.push(f);
+    }
+    renderAttach();
+    if (inputEl && !inputEl.value.trim()) inputEl.focus();
+  } catch (e) {
+    toast("не получилось прикрепить файл: " + (e.message || e));
+  }
+}
+
+function addFileButtons(el, file) {
+  if (!el || !file) return;
+  const box = el.querySelector(".actions") || document.createElement("div");
+  box.className = "actions";
+  const dl = document.createElement("button");
+  dl.type = "button";
+  dl.className = "file-act";
+  dl.textContent = "Скачать файл";
+  dl.addEventListener("click", async () => {
+    const r = await window.bait.attachSave(file.path);
+    if (r && r.ok) toast("сохранил: " + r.path);
+    else if (r && r.error) toast(r.error);
+  });
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "file-act";
+  open.textContent = "Открыть";
+  open.addEventListener("click", async () => {
+    const r = await window.bait.attachOpen(file.path);
+    if (r && r.error) toast(r.error);
+  });
+  box.appendChild(dl);
+  box.appendChild(open);
+  if (!box.parentNode) el.appendChild(box);
 }
 
 function send() {
   const text = inputEl.value.trim();
-  if (!text || busy) return;
+  if ((!text && !attachFiles.length) || busy) return;
+  rememberSent(text);
+  lastSentText = text;
   inputEl.value = "";
   inputEl.style.height = "auto";
-  window.bait.chat(text);
+  const paths = attachFiles.map((f) => f.path);
+  attachFiles = [];
+  renderAttach();
+  window.bait.chat(text, paths);
 }
 
 // ---------- события чата ----------
 window.bait.onChat((ev) => {
   if (ev.type === "busy") {
     busy = !!ev.value;
+    radioDuck("busy", busy);
     updateButtons();
     return;
   }
   if (ev.type === "user") {
-    addMsg("user", ev.text);
+    newsLinks = [];
+    const el = addMsg("user", ev.text);
+    if (ev.fileNames && ev.fileNames.length) {
+      const a = document.createElement("div");
+      a.className = "user-attach";
+      a.textContent = "📎 " + ev.fileNames.join(", ");
+      el.appendChild(a);
+    }
     return;
   }
   if (ev.type === "delta") {
@@ -317,7 +518,7 @@ window.bait.onChat((ev) => {
       botRaw = "";
     }
     botRaw += ev.text;
-    botEl.innerHTML = mdRender(botRaw);
+    botEl.innerHTML = mdRender(fixNewsMarkdown(botRaw));
     botEl.classList.remove("empty");
     chatEl.scrollTop = chatEl.scrollHeight;
     return;
@@ -331,19 +532,65 @@ window.bait.onChat((ev) => {
     return;
   }
   if (ev.type === "error") {
+    // движок ещё грузится: сообщение не ушло — возвращаем текст в поле ввода
+    if (ev.code === "not-ready" && lastSentText) {
+      if (!inputEl.value.trim()) setInputText(lastSentText);
+      lastSentText = "";
+    }
     const el = addMsg("bot", "Ошибка: " + ev.text);
     el.classList.add("err");
     botEl = null;
     botRaw = "";
     return;
   }
+  if (ev.type === "final") {
+    // ответ пришёл только готовым текстом (без потока) — создаём новое сообщение,
+    // иначе он затрёт предыдущий ответ
+    if (!botEl) {
+      botEl = addMsg("bot", "");
+      botEl.classList.add("empty");
+      botRaw = "";
+    }
+    botRaw = ev.text;
+    botEl.innerHTML = mdRender(fixNewsMarkdown(botRaw));
+    botEl.classList.remove("empty");
+    if (!botEl.querySelector(".actions")) {
+      if (radioAnswerPending) addRadioActions(botEl);
+      else addSpeakBtn(botEl, botRaw);
+    }
+    botFile = ev.file || null;
+    if (botFile) addFileButtons(botEl, botFile);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return;
+  }
   if (ev.type === "done") {
     if (botEl && botRaw.trim()) {
-      botEl.innerHTML = mdRender(botRaw);
-      addSpeakBtn(botEl, botRaw);
+      botEl.innerHTML = mdRender(fixNewsMarkdown(botRaw));
+      if (radioAnswerPending) addRadioActions(botEl);
+      else addSpeakBtn(botEl, botRaw);
+      if (botFile) addFileButtons(botEl, botFile);
     }
+    radioAnswerPending = false;
     botEl = null;
     botRaw = "";
+    botFile = null;
+    if (activeTab) refreshTabTitle(activeTab);
+    return;
+  }
+  if (ev.type === "radio") {
+    radioOnEvent(ev);
+    return;
+  }
+  if (ev.type === "music") {
+    musicOnEvent(ev);
+    return;
+  }
+  if (ev.type === "alarm") {
+    alarmOnEvent(ev);
+    return;
+  }
+  if (ev.type === "alarm-stop") {
+    alarmStopBeep();
     return;
   }
   if (ev.type === "voice") {
@@ -355,16 +602,26 @@ window.bait.onChat((ev) => {
   if (ev.type === "speak_start") {
     stateEl.dataset.base = stateEl.textContent;
     stateEl.textContent = "говорю…";
+    radioDuck("tts", true);
     return;
   }
   if (ev.type === "speak_end") {
     if (stateEl.dataset.base) stateEl.textContent = stateEl.dataset.base;
+    radioDuck("tts", false);
     return;
   }
 });
 
 // ссылки в ответах — в обычный браузер
 chatEl.addEventListener("click", (e) => {
+  const dish = e.target && e.target.closest ? e.target.closest("a[data-recipe]") : null;
+  if (dish) {
+    e.preventDefault();
+    let name = dish.dataset.recipe || "";
+    try { name = decodeURIComponent(name); } catch (err) {}
+    if (name && !busy) window.bait.chat("рецепт " + name);
+    return;
+  }
   const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;
   if (!a) return;
   e.preventDefault();
@@ -376,17 +633,94 @@ window.bait.getState().then(setState);
 
 // ---------- ввод ----------
 sendBtn.onclick = send;
+attachBtn.onclick = pickAttach;
 stopBtn.onclick = () => {
   window.bait.stop();
   window.bait.voiceStop();
   if (micBusy) window.bait.voiceCancel();
+  // прервали ответ — сразу возвращаем радио на прежнюю громкость,
+  // не ждём speak_end от уже убитой озвучки
+  radioDuck("busy", false);
+  radioDuck("tts", false);
 };
+
+// история отправленных сообщений: стрелки ↑ / ↓ в поле ввода (как в терминале)
+const sentHistory = [];
+const HIST_KEY = "bait.inputHistory";
+let histIdx = 0;
+
+function loadSentHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
+    if (Array.isArray(saved)) {
+      for (const t of saved) if (typeof t === "string" && t.trim()) sentHistory.push(t);
+    }
+  } catch {}
+  if (sentHistory.length > 200) sentHistory.splice(0, sentHistory.length - 200);
+  histIdx = sentHistory.length;
+}
+
+function saveSentHistory() {
+  try {
+    localStorage.setItem(HIST_KEY, JSON.stringify(sentHistory.slice(-200)));
+  } catch {}
+}
+
+function rememberSent(text) {
+  text = String(text || "").trim();
+  if (!text) return;
+  if (sentHistory[sentHistory.length - 1] !== text) {
+    sentHistory.push(text);
+    if (sentHistory.length > 200) sentHistory.shift();
+    saveSentHistory();
+  }
+  histIdx = sentHistory.length;
+}
+
+function setInputText(text) {
+  inputEl.value = text;
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + "px";
+  try {
+    inputEl.setSelectionRange(text.length, text.length);
+  } catch {}
+}
+
+loadSentHistory();
+
 inputEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
+    const text = inputEl.value.trim();
+    if (text) rememberSent(text);
     send();
+    return;
   }
 });
+
+// стрелки слушаем на документе: так работает, даже если событие до поля не дошло
+document.addEventListener("keydown", (e) => {
+  if (document.activeElement !== inputEl) return;
+  if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!sentHistory.length) return;
+  if (e.key === "ArrowUp") {
+    if (histIdx <= 0) return;
+    histIdx--;
+    setInputText(sentHistory[histIdx]);
+    e.preventDefault();
+  } else if (e.key === "ArrowDown") {
+    if (histIdx < sentHistory.length - 1) {
+      histIdx++;
+      setInputText(sentHistory[histIdx]);
+      e.preventDefault();
+    } else if (histIdx === sentHistory.length - 1) {
+      histIdx = sentHistory.length;
+      setInputText("");
+      e.preventDefault();
+    }
+  }
+});
+
 inputEl.addEventListener("input", () => {
   inputEl.style.height = "auto";
   inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + "px";
@@ -408,19 +742,111 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-document.getElementById("newChat").onclick = async () => {
+// ---------- вкладки бесед ----------
+const tabsEl = document.getElementById("tabs");
+let tabs = [];
+let activeTab = null;
+
+function renderTabs() {
+  tabsEl.innerHTML = "";
+  tabsEl.classList.toggle("empty", tabs.length === 0);
+  for (const t of tabs) {
+    const b = document.createElement("div");
+    b.className = "tab" + (t.id === activeTab ? " on" : "");
+    b.title = t.title || "беседа";
+    const s = document.createElement("span");
+    s.className = "t";
+    s.textContent = t.title || "беседа";
+    b.appendChild(s);
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = "×";
+    x.title = "закрыть вкладку (беседа останется в истории)";
+    x.onclick = (e) => {
+      e.stopPropagation();
+      closeTab(t.id);
+    };
+    b.appendChild(x);
+    b.onclick = () => switchTab(t.id);
+    tabsEl.appendChild(b);
+  }
+  // «+» справа от открытой беседы; если бесед нет — крупный жирный «+» по центру
+  const add = document.createElement("div");
+  add.id = "newTab";
+  add.className = "tab-add" + (tabs.length ? "" : " big");
+  add.textContent = "+";
+  add.title = "Новый чат";
+  add.onclick = newChat;
+  tabsEl.appendChild(add);
+}
+
+function addTab(id, title) {
+  const found = tabs.find((t) => t.id === id);
+  if (found) {
+    if (title && found.title !== title) found.title = title;
+  } else {
+    tabs.push({ id, title: title || "беседа" });
+  }
+  activeTab = id;
+  renderTabs();
+}
+
+async function refreshTabTitle(id) {
+  const list = await window.bait.sessionsList();
+  const s = (list || []).find((x) => x.id === id);
+  const t = tabs.find((x) => x.id === id);
+  if (s && t && s.title && s.title !== t.title) {
+    t.title = s.title;
+    renderTabs();
+  }
+}
+
+async function switchTab(id) {
+  if (id === activeTab) return;
+  if (busy) {
+    addMsg("bot", "Подожди, я ещё отвечаю — потом переключись на другую вкладку.");
+    return;
+  }
+  const r = await window.bait.sessionOpen(id);
+  if (!r || !r.ok) return;
+  activeTab = id;
+  renderTabs();
+  renderHistory(r.messages);
+  inputEl.focus();
+}
+
+function closeTab(id) {
+  tabs = tabs.filter((t) => t.id !== id);
+  if (activeTab === id) {
+    const last = tabs[tabs.length - 1];
+    if (last) {
+      activeTab = null;
+      switchTab(last.id);
+    } else {
+      activeTab = null;
+      clearChatForHistory();
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = "Вкладки закрыты. Нажми «+», чтобы начать беседу.";
+      chatEl.appendChild(hint);
+      hasMessages = false;
+    }
+  }
+  renderTabs();
+}
+
+async function newChat() {
   if (busy) window.bait.stop();
-  await window.bait.newChat();
-  chatEl.innerHTML = "";
-  hasMessages = false;
-  botEl = null;
-  botRaw = "";
+  const r = await window.bait.newChat();
+  const id = (r && r.id) || String(Date.now());
+  clearChatForHistory();
+  addTab(id, "новая беседа");
   const hint = document.createElement("div");
   hint.className = "hint";
   hint.textContent = "Новый чат. Спроси что-нибудь.";
   chatEl.appendChild(hint);
   inputEl.focus();
-};
+}
 
 // ---------- история бесед ----------
 const histPanel = document.getElementById("histPanel");
@@ -438,9 +864,7 @@ function whenText(ts) {
 }
 
 function clearChatForHistory() {
-  chatEl.querySelectorAll(".msg").forEach((n) => n.remove());
-  const h = chatEl.querySelector(".hint");
-  if (h) h.remove();
+  chatEl.innerHTML = "";
   hasMessages = false;
   botEl = null;
   botRaw = "";
@@ -500,17 +924,21 @@ async function openHist() {
     del.onclick = async (e) => {
       e.stopPropagation();
       const r = await window.bait.sessionDelete(s.id);
+      tabs = tabs.filter((t) => t.id !== s.id);
+      if (activeTab === s.id) activeTab = null;
       if (s.id === cur.id) {
         clearChatForHistory();
         botEl = null;
         botRaw = "";
       }
+      renderTabs();
       openHist();
       if (r && r.list === undefined) return;
     };
     item.onclick = async () => {
       const r = await window.bait.sessionOpen(s.id);
       if (!r || !r.ok) return;
+      addTab(s.id, s.title);
       renderHistory(r.messages);
       histPanel.classList.remove("on");
       inputEl.focus();
@@ -549,9 +977,13 @@ document.getElementById("histBtn").onclick = () => {
 };
 document.getElementById("histClose").onclick = () => histPanel.classList.remove("on");
 
-// при старте показываем последнюю беседу
-window.bait.sessionsCurrent().then((r) => {
-  if (r && r.messages && r.messages.length) renderHistory(r.messages);
+// при старте показываем последнюю беседу и заводим для неё вкладку
+renderTabs();
+Promise.all([window.bait.sessionsCurrent(), window.bait.sessionsList()]).then(([cur, list]) => {
+  if (!cur || !cur.id) return;
+  const info = (list || []).find((s) => s.id === cur.id);
+  addTab(cur.id, (info && info.title) || "беседа");
+  if (cur.messages && cur.messages.length) renderHistory(cur.messages);
 });
 document.getElementById("openLogBtn").onclick = () => window.bait.openLog();
 document.getElementById("quit").onclick = () => window.bait.quit();
@@ -567,6 +999,8 @@ document.getElementById("mic").onclick = async () => {
   micBusy = true;
   micBtn.classList.add("rec");
   micBtn.textContent = "Слушаю…";
+  // пока идёт запись — радио и музыка уходят в 3%, иначе Байт слышит песню, а не пользователя
+  radioDuck("mic", true);
   try {
     const r = await window.bait.voiceListen();
     if (r && r.text) {
@@ -580,6 +1014,9 @@ document.getElementById("mic").onclick = async () => {
     micBtn.classList.remove("rec");
     micBtn.textContent = "Голос";
     if (engineReady) stateEl.textContent = "готов";
+    // небольшая задержка: распознанный текст уходит в ответ, и приглушение
+    // подхватывает уже состояние «busy» — провала громкости между ними нет
+    setTimeout(() => radioDuck("mic", false), 400);
   }
 };
 
@@ -631,10 +1068,8 @@ let voicesLoaded = false;
 
 function syncVoiceNote() {
   const isSilero = String(voiceSel.value || "").startsWith("silero:");
-  rateRange.disabled = isSilero;
-  rateRow.classList.toggle("dim", isSilero);
   voiceNote.textContent = isSilero
-    ? "Нейроголос говорит в своём темпе — ползунок скорости к нему не применяется."
+    ? "Нейроголос: ползунок скорости тоже работает — темп меняется лёгким сдвигом."
     : "Так Байт читает ответы вслух.";
 }
 
@@ -668,12 +1103,10 @@ async function openVoicePanel() {
   rateVal.textContent = String(rate);
   syncVoiceNote();
   feedInput.value = (s && s.updateFeed) || "";
+  if (updatesOnChk) updatesOnChk.checked = !s || s.updatesOn !== false;
+  if (autostartChk) autostartChk.checked = !!(s && s.autostart);
   histPanel.classList.remove("on");
   voicePanel.classList.add("on");
-  if (feedInput.value.trim()) {
-    updateNote.textContent = "проверяю…";
-    paintUpdate(await window.bait.updateCheck());
-  }
 }
 
 voiceCfgBtn.onclick = () => {
@@ -698,8 +1131,6 @@ rateRange.onchange = async () => {
 document.getElementById("voiceTest").onclick = () => {
   window.bait.voiceSpeak("Так я буду читать ответы. Проверка голоса и скорости.");
 };
-
-document.getElementById("voiceClose").onclick = () => voicePanel.classList.remove("on");
 
 // ---------- размер текста ----------
 const fontVal = document.getElementById("fontVal");
@@ -746,12 +1177,14 @@ ttsBtn.onclick = async () => {
   const s = await window.bait.settingsSet({ voiceOn });
   voiceOn = !!s.voiceOn;
   paintTts();
-  if (!voiceOn) window.bait.voiceStop();
+  if (!voiceOn) { window.bait.voiceStop(); radioDuck("tts", false); }
 };
 
 // ---------- обновления ----------
 const appVerEl = document.getElementById("appVer");
 const feedInput = document.getElementById("feedInput");
+const updatesOnChk = document.getElementById("updatesOn");
+const autostartChk = document.getElementById("autostartOn");
 const updateNote = document.getElementById("updateNote");
 const updateCheckBtn = document.getElementById("updateCheck");
 const updateDlBtn = document.getElementById("updateDownload");
@@ -793,10 +1226,2311 @@ updateCheckBtn.onclick = async () => {
   await window.bait.settingsSet({ updateFeed: feed });
   updateNote.className = "note";
   updateNote.textContent = "проверяю…";
-  paintUpdate(await window.bait.updateCheck());
+  const r = await window.bait.updatesCheck();
+  const hasUpd = (r && r.app && r.app.available) || (r && r.components && r.components.length);
+  if (hasUpd) {
+    updateNote.textContent = "есть обновления — смотри окно";
+    showUpdates(r);
+    return;
+  }
+  updateNote.className = "note";
+  updateNote.textContent =
+    "новых версий нет" + (r && r.errors && r.errors.length ? " (не удалось проверить: " + r.errors.join("; ") + ")" : "");
 };
 
 updateDlBtn.onclick = () => {
   if (updateUrl) window.bait.updateOpen(updateUrl);
 };
+
+if (updatesOnChk) {
+  updatesOnChk.onchange = () => window.bait.settingsSet({ updatesOn: !!updatesOnChk.checked });
+}
+
+// автозапуск: галочка в настройках
+if (autostartChk) {
+  window.bait.settingsGet().then((s) => {
+    autostartChk.checked = !!(s && s.autostart);
+  });
+  autostartChk.onchange = async () => {
+    const r = await window.bait.settingsSet({ autostart: !!autostartChk.checked });
+    if (r && typeof r.autostart === "boolean") autostartChk.checked = r.autostart;
+  };
+}
+
+// ---------- окно обновлений при запуске ----------
+const updModal = document.getElementById("updModal");
+const updTitle = document.getElementById("updTitle");
+const updSub = document.getElementById("updSub");
+const updList = document.getElementById("updList");
+const updApply = document.getElementById("updApply");
+const updLater = document.getElementById("updLater");
+const updProgressWrap = document.getElementById("updProgressWrap");
+const updPText = document.getElementById("updPText");
+const updPPct = document.getElementById("updPPct");
+const updPBar = document.getElementById("updPBar");
+let updReq = { app: false, components: [] };
+let updBusy = false;
+
+function mbText(n) {
+  return n ? Math.round(n / 1048576) + " МБ" : "";
+}
+
+function showUpdates(r) {
+  if (!r || updBusy) return;
+  const items = [];
+  updReq = { app: false, components: [] };
+  if (r.app && r.app.available) {
+    updReq.app = true;
+    items.push(
+      '<div class="upd-item"><div class="t">Байт: ' +
+        esc(r.app.current) +
+        " → " +
+        esc(r.app.latest) +
+        "</div>" +
+        (r.app.notes ? '<div class="v">' + esc(r.app.notes) + "</div>" : "") +
+        '<div class="v">программа установится поверх, беседы и настройки сохранятся</div></div>',
+    );
+  }
+  for (const c of r.components || []) {
+    updReq.components.push(c.id);
+    const parts = c.parts
+      .map(
+        (p) =>
+          (p.title ? esc(p.title) + ": " : "") +
+          esc(p.from) +
+          " → <b>" +
+          esc(p.to) +
+          "</b>" +
+          (p.size ? " (" + mbText(p.size) + ")" : ""),
+      )
+      .join("<br>");
+    items.push('<div class="upd-item"><div class="t">' + esc(c.title) + '</div><div class="v">' + parts + "</div></div>");
+  }
+  if (!items.length) return;
+  updTitle.textContent = "Доступны обновления";
+  updSub.textContent = "Можно обновить сейчас или отложить до следующего запуска.";
+  updList.innerHTML = items.join("");
+  updProgressWrap.style.display = "none";
+  updPBar.style.width = "0%";
+  updApply.disabled = false;
+  updLater.disabled = false;
+  updApply.textContent = "Обновить";
+  updModal.classList.add("on");
+}
+
+function hideUpdates() {
+  updModal.classList.remove("on");
+}
+
+updLater.onclick = () => {
+  window.bait.updatesDismiss();
+  hideUpdates();
+};
+
+updApply.onclick = async () => {
+  if (updBusy) return;
+  updBusy = true;
+  updApply.disabled = true;
+  updLater.disabled = true;
+  updApply.textContent = "Обновляю…";
+  updProgressWrap.style.display = "block";
+  updPText.textContent = "подготовка…";
+  updPPct.textContent = "";
+  updPBar.style.width = "0%";
+  const r = await window.bait.updatesApply(updReq);
+  // часть обновилась, часть нет: не заставляем жать «Обновить» ради уже готового,
+  // в следующий раз докачаем только то, что не получилось
+  if (r && r.failed && r.failed.length) {
+    updBusy = false;
+    updApply.disabled = false;
+    updLater.disabled = false;
+    updApply.textContent = "Повторить";
+    updReq = { app: false, components: r.failed.map((f) => f.id) };
+    const doneText = r.components && r.components.length ? "Обновлено: " + r.components.join(", ") + ". " : "";
+    updSub.textContent = doneText + "Не получилось: " + (r.error || "неизвестная ошибка");
+    return;
+  }
+  if (!r || !r.ok) {
+    updBusy = false;
+    updApply.disabled = false;
+    updLater.disabled = false;
+    updApply.textContent = "Обновить";
+    updSub.textContent = "Не удалось обновить: " + ((r && r.error) || "неизвестная ошибка");
+    return;
+  }
+  // при обновлении программы Байт закроется сам и откроется заново
+  if (!r.app) {
+    updSub.textContent = "Готово, перезапускаю Байт…";
+    updPText.textContent = "перезапуск";
+    updPBar.style.width = "100%";
+  }
+};
+
+window.bait.onUpdatesAvailable(showUpdates);
+window.bait.onUpdateProgress((pr) => {
+  if (!pr) return;
+  updProgressWrap.style.display = "block";
+  const title = pr.title || "обновление";
+  const pct = Number.isFinite(pr.pct) ? pr.pct : 0;
+  // показываем, сколько уже скачано и с какой скоростью: по одному проценту
+  // непонятно, идёт ли загрузка или всё встало
+  const parts = [];
+  if (pr.total > 0) parts.push(Math.round(pr.got / 1048576) + " из " + Math.round(pr.total / 1048576) + " МБ");
+  const mbps = pr.kind === "app" ? Number(pr.speed) / 1048576 : Number(pr.speed);
+  if (mbps > 0.05) parts.push(mbps.toFixed(1).replace(".", ",") + " МБ/с");
+  updPText.textContent = (pr.text ? title + ": " + pr.text : title) + (parts.length ? " · " + parts.join(" · ") : "");
+  updPPct.textContent = pct ? pct + "%" : "";
+  updPBar.style.width = Math.max(0, Math.min(100, pct)) + "%";
+});
+
+// ---------- порядок кнопок в шапке (перетаскивание мышкой) ----------
+const BTN_IDS = ["cuisineBtn", "radioBtn", "musicBtn", "tts", "voiceCfg", "histBtn", "quit"];
+let dragId = null;
+
+function headerButtons() {
+  return Array.from(document.querySelectorAll("header button[id]"));
+}
+
+function applyBtnOrder(order) {
+  if (!Array.isArray(order) || !order.length) return;
+  const header = document.querySelector("header");
+  const byId = new Map(headerButtons().map((b) => [b.id, b]));
+  // в старых настройках новых кнопок нет — ставим их первыми, а не в конец
+  let full = order.slice();
+  if (!full.includes("radioBtn")) full = ["radioBtn", ...full];
+  if (!full.includes("musicBtn")) full = ["musicBtn", ...full];
+  if (!full.includes("cuisineBtn")) full = ["cuisineBtn", ...full];
+  for (const id of full) {
+    const b = byId.get(id);
+    if (b) header.appendChild(b);
+  }
+  // кнопки, которых не было в сохранённом списке, остаются в конце
+  for (const b of headerButtons()) if (!full.includes(b.id)) header.appendChild(b);
+}
+
+function saveBtnOrder() {
+  const order = headerButtons().map((b) => b.id).filter((id) => BTN_IDS.includes(id));
+  window.bait.settingsSet({ btnOrder: order });
+}
+
+for (const b of headerButtons()) {
+  if (!BTN_IDS.includes(b.id)) continue;
+  b.draggable = true;
+  b.classList.add("drag");
+  b.addEventListener("dragstart", (e) => {
+    dragId = b.id;
+    b.classList.add("dragging");
+    try {
+      e.dataTransfer.setData("text/plain", b.id);
+      e.dataTransfer.effectAllowed = "move";
+    } catch {}
+  });
+  b.addEventListener("dragend", () => {
+    b.classList.remove("dragging");
+    dragId = null;
+    saveBtnOrder();
+  });
+  b.addEventListener("dragover", (e) => {
+    if (!dragId || dragId === b.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  });
+  b.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const src = dragId || e.dataTransfer.getData("text/plain");
+    if (!src || src === b.id) return;
+    const header = document.querySelector("header");
+    const moved = document.getElementById(src);
+    if (!moved) return;
+    // если тащим вправо — ставим после цели, влево — перед целью
+    const srcOrder = headerButtons().map((x) => x.id);
+    const from = srcOrder.indexOf(src);
+    const to = srcOrder.indexOf(b.id);
+    if (from < to) header.insertBefore(moved, b.nextSibling);
+    else header.insertBefore(moved, b);
+    saveBtnOrder();
+  });
+}
+
+// сброс мимо кнопок (левее первой или правее последней) — тоже перенос
+function insertByPoint(x) {
+  const header = document.querySelector("header");
+  const moved = document.getElementById(dragId);
+  if (!moved) return;
+  const btns = headerButtons().filter((b) => b !== moved);
+  if (!btns.length) {
+    header.appendChild(moved);
+    saveBtnOrder();
+    return;
+  }
+  const first = btns[0];
+  const last = btns[btns.length - 1];
+  const fr = first.getBoundingClientRect();
+  const lr = last.getBoundingClientRect();
+  if (x < fr.left + fr.width / 2) {
+    header.insertBefore(moved, first);
+  } else if (x > lr.left + lr.width / 2) {
+    header.insertBefore(moved, last.nextSibling);
+  } else {
+    let target = first;
+    for (const b of btns) {
+      const r = b.getBoundingClientRect();
+      if (x > r.left + r.width / 2) target = b;
+    }
+    header.insertBefore(moved, target.nextSibling);
+  }
+  saveBtnOrder();
+}
+
+{
+  const header = document.querySelector("header");
+  header.addEventListener("dragover", (e) => {
+    if (!dragId) return;
+    e.preventDefault();
+    try {
+      e.dataTransfer.dropEffect = "move";
+    } catch {}
+  });
+  header.addEventListener("drop", (e) => {
+    if (!dragId) return;
+    // над кнопкой свой обработчик, не мешаем
+    if (e.target.closest && e.target.closest("button[id]")) return;
+    e.preventDefault();
+    insertByPoint(e.clientX);
+  });
+}
+
+
+window.bait.settingsGet().then((s) => applyBtnOrder((s && s.btnOrder) || []));
+
+// ---------- порядок кнопок внизу: «Файл» и «Голос» (перетаскивание) ----------
+const FOOTER_IDS = ["attach", "mic"];
+let footerDragId = null;
+
+function footerButtons() {
+  return FOOTER_IDS.map((id) => document.getElementById(id)).filter(Boolean);
+}
+
+function applyFooterOrder(order) {
+  if (!Array.isArray(order) || order.length < 2) return;
+  const first = document.getElementById(order[0]);
+  const second = document.getElementById(order[1]);
+  if (!first || !second || first === second) return;
+  if (!FOOTER_IDS.includes(first.id) || !FOOTER_IDS.includes(second.id)) return;
+  if (!first.parentNode || !second.parentNode) return;
+  first.parentNode.insertBefore(first, second);
+}
+
+function saveFooterOrder() {
+  window.bait.settingsSet({ footerOrder: footerButtons().map((b) => b.id) });
+}
+
+function swapNodes(a, b) {
+  if (!a || !b || a === b) return;
+  const mark = document.createComment("swap");
+  b.parentNode.insertBefore(mark, b);
+  a.parentNode.insertBefore(b, a);
+  mark.parentNode.insertBefore(a, mark);
+  mark.remove();
+}
+
+for (const b of footerButtons()) {
+  b.draggable = true;
+  b.classList.add("drag");
+  b.addEventListener("dragstart", (e) => {
+    footerDragId = b.id;
+    b.classList.add("dragging");
+    try {
+      e.dataTransfer.setData("text/plain", b.id);
+      e.dataTransfer.effectAllowed = "move";
+    } catch {}
+  });
+  b.addEventListener("dragend", () => {
+    b.classList.remove("dragging");
+    footerDragId = null;
+    saveFooterOrder();
+  });
+  b.addEventListener("dragover", (e) => {
+    if (!footerDragId || footerDragId === b.id) return;
+    e.preventDefault();
+    try {
+      e.dataTransfer.dropEffect = "move";
+    } catch {}
+  });
+  b.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const srcId = footerDragId || e.dataTransfer.getData("text/plain");
+    if (!srcId || srcId === b.id || !FOOTER_IDS.includes(srcId)) return;
+    const srcEl = document.getElementById(srcId);
+    if (!srcEl) return;
+    swapNodes(srcEl, b);
+    saveFooterOrder();
+  });
+}
+
+window.bait.settingsGet().then((s) => applyFooterOrder((s && s.footerOrder) || []));
+
+// ---------- правая кнопка: «Копировать» ровно выделенный кусок ----------
+(function contextMenu() {
+  const menu = document.getElementById("ctxmenu");
+  const toastEl = document.getElementById("toast");
+  if (!menu) return;
+  const btnCut = document.getElementById("ctxCut");
+  const copySel = document.getElementById("ctxCopySel");
+  const btnPaste = document.getElementById("ctxPaste");
+  const btnSelectAll = document.getElementById("ctxSelectAll");
+  const copyAll = document.getElementById("ctxCopyAll");
+  const sep = document.getElementById("ctxSep");
+  let selText = "";
+  let wholeText = "";
+  let fieldEl = null; // поле ввода, где нажали правую кнопку
+  let fieldRange = [0, 0]; // курсор/выделение в этом поле на момент клика
+  let toastTimer = 0;
+
+  function toast(msg, ms) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("on"), ms || 1400);
+  }
+
+  function hide() {
+    menu.style.display = "none";
+  }
+
+  // ближайшее поле ввода под курсором
+  function fieldAt(target) {
+    let el = target;
+    while (el && el !== document.body) {
+      if ((el.tagName === "TEXTAREA" || el.tagName === "INPUT") && typeof el.selectionStart === "number") return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  // выделение мышкой в тексте или в поле ввода
+  function currentSelection() {
+    if (fieldEl && typeof fieldEl.selectionStart === "number") {
+      const s = String(fieldEl.value || "").slice(fieldEl.selectionStart, fieldEl.selectionEnd);
+      if (s) return s;
+    }
+    const a = document.activeElement;
+    if (a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && typeof a.selectionStart === "number") {
+      const s = String(a.value || "").slice(a.selectionStart, a.selectionEnd);
+      if (s) return s;
+    }
+    const sel = window.getSelection ? window.getSelection() : null;
+    return sel ? String(sel.toString()) : "";
+  }
+
+  // весь текст сообщения, без кнопок «прослушать/копировать»
+  function msgTextAt(target) {
+    const el = target && target.closest ? target.closest(".msg") : null;
+    if (!el) return "";
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll(".actions").forEach((n) => n.remove());
+    return String(clone.innerText || clone.textContent || "").replace(/\s+$/, "");
+  }
+
+  function place(x, y) {
+    menu.style.display = "block";
+    const r = menu.getBoundingClientRect();
+    let left = x;
+    let top = y;
+    if (left + r.width > window.innerWidth - 6) left = window.innerWidth - r.width - 6;
+    if (top + r.height > window.innerHeight - 6) top = y - r.height - 4;
+    menu.style.left = Math.max(4, left) + "px";
+    menu.style.top = Math.max(4, top) + "px";
+  }
+
+  async function copy(text, what) {
+    if (!text) return;
+    try {
+      await window.bait.clipboardWrite(text);
+      toast(what === "all" ? "сообщение скопировано" : "выделенное скопировано");
+    } catch (e) {
+      toast("не получилось скопировать");
+    }
+  }
+
+  // вставка в поле ввода: заменяет выделение, ставит курсор после вставленного
+  function insertIntoField(text) {
+    const el = fieldEl;
+    if (!el) return false;
+    const s = String(text || "");
+    el.focus();
+    const len = el.value.length;
+    const start = Math.max(0, Math.min(fieldRange[0] || 0, len));
+    const end = Math.max(start, Math.min(fieldRange[1] || start, len));
+    if (typeof el.setRangeText === "function") {
+      el.setRangeText(s, start, end, "end");
+    } else {
+      el.value = el.value.slice(0, start) + s + el.value.slice(end);
+      const pos = start + s.length;
+      el.setSelectionRange(pos, pos);
+    }
+    fieldRange = [start + s.length, start + s.length];
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+
+  async function readClipboard() {
+    try {
+      if (window.bait && typeof window.bait.clipboardRead === "function") return await window.bait.clipboardRead();
+    } catch {}
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) return await navigator.clipboard.readText();
+    } catch {}
+    return "";
+  }
+
+  document.addEventListener("contextmenu", (e) => {
+    fieldEl = fieldAt(e.target);
+    if (fieldEl) fieldRange = [fieldEl.selectionStart || 0, fieldEl.selectionEnd || 0];
+    // запоминаем выделение сразу: клик по меню его сбрасывает
+    selText = currentSelection();
+    wholeText = msgTextAt(e.target);
+    const hasSel = !!selText.trim();
+    const inField = !!fieldEl;
+    btnCut.style.display = inField && hasSel ? "" : "none";
+    btnPaste.style.display = inField ? "" : "none";
+    btnSelectAll.style.display = inField ? "" : "none";
+    copySel.disabled = !hasSel;
+    copySel.textContent = hasSel ? "Копировать" : "Копировать (нет выделения)";
+    copyAll.style.display = wholeText.trim() ? "" : "none";
+    if (sep) sep.style.display = wholeText.trim() ? "" : "none";
+    e.preventDefault();
+    place(e.clientX, e.clientY);
+  });
+
+  copySel.addEventListener("click", () => {
+    const t = selText;
+    hide();
+    copy(t, "sel");
+  });
+
+  btnCut.addEventListener("click", () => {
+    const t = selText;
+    hide();
+    if (!t || !fieldEl) return;
+    copy(t, "sel");
+    insertIntoField("");
+  });
+
+  btnPaste.addEventListener("click", async () => {
+    hide();
+    if (!fieldEl) return;
+    const text = await readClipboard();
+    if (!text) {
+      toast("буфер обмена пуст");
+      return;
+    }
+    if (insertIntoField(text)) toast("вставлено");
+  });
+
+  btnSelectAll.addEventListener("click", () => {
+    hide();
+    if (!fieldEl) return;
+    fieldEl.focus();
+    if (typeof fieldEl.select === "function") fieldEl.select();
+  });
+
+  copyAll.addEventListener("click", () => {
+    const t = wholeText;
+    hide();
+    copy(t, "all");
+  });
+
+  document.addEventListener(
+    "mousedown",
+    (e) => {
+      if (!menu.contains(e.target)) hide();
+    },
+    true,
+  );
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hide();
+  });
+  window.addEventListener("blur", hide);
+  window.addEventListener("resize", hide);
+  chatEl.addEventListener("scroll", hide, true);
+})();
+
+// ---------- радио ----------
+const radioBtnEl = document.getElementById("radioBtn");
+const radioPanel = document.getElementById("radioPanel");
+const radioNowEl = document.getElementById("radioNow");
+const radioSubEl = document.getElementById("radioSub");
+const radioPlayBtn = document.getElementById("radioPlay");
+const radioStopBtn = document.getElementById("radioStop");
+const radioPrevBtn = document.getElementById("radioPrev");
+const radioNextBtn = document.getElementById("radioNext");
+const radioVolEl = document.getElementById("radioVol");
+const radioVolValEl = document.getElementById("radioVolVal");
+const radioStyleChk = document.getElementById("radioStyleChk");
+const radioStylesEl = document.getElementById("radioStyles");
+const radioGenresEl = document.getElementById("radioGenres");
+const radioListEl = document.getElementById("radioList");
+const radioRecBtn = document.getElementById("radioRec");
+const radioRecTimeEl = document.getElementById("radioRecTime");
+
+const radioAudio = new Audio();
+radioAudio.preload = "none";
+
+// ---------- HLS (m3u8) через hls.js: Chromium сам HLS не играет ----------
+function mediaClearHls(el) {
+  if (!el || !el._hls) return;
+  try { el._hls.destroy(); } catch (e) {}
+  el._hls = null;
+}
+
+// ставит адрес в <audio>: обычный mp3/aac — как раньше, m3u8 — через hls.js
+function mediaSetSrc(el, url) {
+  mediaClearHls(el);
+  const isHls = /\.m3u8(\?|#|$)/i.test(String(url || ""));
+  if (!isHls) {
+    el.src = url;
+    el.load();
+    return "direct";
+  }
+  const Hls = window.Hls;
+  if (!Hls || !Hls.isSupported()) return "no-hls";
+  try {
+    const h = new Hls({ maxBufferLength: 20, enableWorker: true });
+    el._hls = h;
+    h.on(Hls.Events.ERROR, (ev, data) => {
+      if (data && data.fatal) console.warn("hls:", data.type, data.details);
+    });
+    h.loadSource(url);
+    h.attachMedia(el);
+    h.on(Hls.Events.MANIFEST_PARSED, () => { el.play().catch(() => {}); });
+    return "hls";
+  } catch (e) {
+    mediaClearHls(el);
+    return "error";
+  }
+}
+let radioData = { stations: [], genres: [] };
+let radioLoaded = false;
+let radioCur = null;
+let radioPlaying = false;
+let radioAnswerPending = false;
+let radioVolume = 0.8;
+let radioGenre = "поп";
+
+// запись эфира
+let radioRecActive = false;
+let radioRecTick = 0;
+let radioRecStartTs = 0;
+const radioRecToastEl = document.getElementById("toast");
+let radioRecToastTimer = 0;
+function radioRecToast(msg, ms) {
+  if (!radioRecToastEl) return;
+  radioRecToastEl.textContent = msg;
+  radioRecToastEl.classList.add("on");
+  clearTimeout(radioRecToastTimer);
+  radioRecToastTimer = setTimeout(() => radioRecToastEl.classList.remove("on"), ms || 1400);
+}
+function recClock(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+}
+function paintRecState() {
+  if (radioRecBtn) {
+    radioRecBtn.classList.toggle("on", radioRecActive);
+    radioRecBtn.textContent = radioRecActive ? "■" : "●";
+  }
+  if (typeof updateRadioLabels === "function") updateRadioLabels();
+}
+function startRecTimer() {
+  stopRecTimer();
+  const upd = () => {
+    if (!radioRecActive) return;
+    const sec = Math.max(0, Math.floor((Date.now() - radioRecStartTs) / 1000));
+    if (radioRecTimeEl) radioRecTimeEl.textContent = "REC " + recClock(sec);
+  };
+  upd();
+  radioRecTick = setInterval(upd, 1000);
+}
+function stopRecTimer() {
+  if (radioRecTick) {
+    clearInterval(radioRecTick);
+    radioRecTick = 0;
+  }
+  if (radioRecTimeEl) radioRecTimeEl.textContent = "";
+}
+async function radioToggleRec() {
+  if (radioRecActive) {
+    try {
+      const r = await window.bait.radioRecStop();
+      radioRecActive = false;
+      stopRecTimer();
+      paintRecState();
+      if (r && r.ok) {
+        radioRecToast("Запись сохранена на рабочий стол: " + r.name, 3200);
+      } else {
+        radioRecToast("Запись остановлена", 2000);
+      }
+    } catch (e) {
+      radioRecActive = false;
+      stopRecTimer();
+      paintRecState();
+    }
+    return;
+  }
+  if (!radioCur || !radioCur.url) {
+    radioRecToast("Сначала включи радиостанцию", 2200);
+    return;
+  }
+  try {
+    const r = await window.bait.radioRecStart(radioCur.url, radioCur.name);
+    if (r && r.ok) {
+      radioRecActive = true;
+      radioRecStartTs = r.startedAt || Date.now();
+      startRecTimer();
+      paintRecState();
+      radioRecToast("Идёт запись эфира", 1800);
+    } else {
+      radioRecToast("Не удалось начать запись", 2400);
+    }
+  } catch (e) {
+    radioRecToast("Не удалось начать запись", 2400);
+  }
+}
+
+function radioStationById(id) {
+  return (radioData.stations || []).find((s) => s.id === id) || null;
+}
+
+// ---------- своё радио: пользователь вставляет адрес потока ----------
+let customStations = []; // хранится в settings.json (customStations)
+
+const radioCustomUrlEl = document.getElementById("radioCustomUrl");
+const radioCustomPlayBtn = document.getElementById("radioCustomPlay");
+const radioCustomSaveBtn = document.getElementById("radioCustomSaveBtn");
+const radioCustomFormEl = document.getElementById("radioCustomForm");
+const radioCustomNameEl = document.getElementById("radioCustomName");
+const radioCustomGenreEl = document.getElementById("radioCustomGenre");
+const radioCustomOkBtn = document.getElementById("radioCustomOk");
+const radioCustomCancelBtn = document.getElementById("radioCustomCancel");
+const radioCustomListEl = document.getElementById("radioCustomList");
+
+function radioTip(msg, ms) {
+  radioRecToast(msg, ms || 2200);
+}
+
+// свои станции подмешиваются к встроенным (метка custom)
+function radioCustomMerge() {
+  const own = customStations.map((s) => ({ id: s.id, name: s.name, genre: s.genre, url: s.url, custom: true }));
+  const genres = (radioData.genres || []).slice();
+  for (const s of own) if (s.genre && genres.indexOf(s.genre) < 0) genres.push(s.genre);
+  radioData.genres = genres;
+  radioData.stations = (radioData.stations || []).filter((s) => !s.custom).concat(own);
+}
+
+function radioBuildCustomList() {
+  if (!radioCustomListEl) return;
+  radioCustomListEl.innerHTML = "";
+  for (const s of customStations) {
+    const row = document.createElement("div");
+    row.className = "myRow";
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "myPlay";
+    play.textContent = s.name;
+    play.title = s.url;
+    play.onclick = () => radioPlayStation(radioStationById(s.id) || s);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "myDel";
+    del.textContent = "✕";
+    del.title = "удалить станцию";
+    del.onclick = () => radioCustomRemove(s.id);
+    row.appendChild(play);
+    row.appendChild(del);
+    radioCustomListEl.appendChild(row);
+  }
+}
+
+function radioCustomApply() {
+  radioCustomMerge();
+  radioBuildList();
+  radioBuildCustomList();
+}
+
+async function radioCustomSave() {
+  let res = null;
+  try {
+    res = await window.bait.settingsSet({ customStations });
+  } catch (e) {}
+  if (res && Array.isArray(res.customStations)) customStations = res.customStations;
+  return res;
+}
+
+function radioCustomUrlOk() {
+  const url = ((radioCustomUrlEl && radioCustomUrlEl.value) || "").trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) {
+    radioTip("Нужен адрес вида https://… (m3u8 или mp3)", 2600);
+    return "";
+  }
+  return url;
+}
+
+function radioCustomPlay() {
+  const url = radioCustomUrlOk();
+  if (!url) return;
+  radioPlayStation({ id: "my-temp", name: "своё радио", genre: "своё", url, custom: true }, false);
+  radioTip("Включаю своё радио");
+}
+
+function radioCustomOpenForm() {
+  const url = radioCustomUrlOk();
+  if (!url) return;
+  let host = "";
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch (e) {}
+  radioCustomNameEl.value = host || "Своё радио";
+  radioCustomGenreEl.innerHTML = "";
+  for (const g of radioData.genres || []) {
+    const o = document.createElement("option");
+    o.value = g;
+    o.textContent = g;
+    radioCustomGenreEl.appendChild(o);
+  }
+  radioCustomGenreEl.value = "поп";
+  radioCustomFormEl.style.display = "block";
+  try {
+    radioCustomNameEl.focus();
+    radioCustomNameEl.select();
+  } catch (e) {}
+}
+
+async function radioCustomAdd() {
+  const url = radioCustomUrlOk();
+  if (!url) return;
+  const name = String(radioCustomNameEl.value || "").trim().slice(0, 60) || "Своё радио";
+  const genre = radioCustomGenreEl.value || "поп";
+  const id = "my-" + Date.now().toString(36);
+  customStations = customStations.concat([{ id, name, genre, url }]);
+  await radioCustomSave();
+  radioCustomFormEl.style.display = "none";
+  radioGenre = genre;
+  radioCustomApply();
+  radioBuildGenres();
+  const st = radioStationById(id);
+  if (st) radioPlayStation(st, false);
+  radioTip("«" + name + "» добавлена в раздел «" + genre + "»", 2800);
+}
+
+async function radioCustomRemove(id) {
+  const gone = customStations.find((s) => s.id === id);
+  customStations = customStations.filter((s) => s.id !== id);
+  await radioCustomSave();
+  if (radioCur && radioCur.id === id) radioStopNow(false);
+  radioCustomApply();
+  radioBuildGenres();
+  if (gone) radioTip("Станция «" + gone.name + "» удалена");
+}
+
+function radioCustomInit() {
+  if (radioCustomPlayBtn) radioCustomPlayBtn.onclick = radioCustomPlay;
+  if (radioCustomSaveBtn) radioCustomSaveBtn.onclick = radioCustomOpenForm;
+  if (radioCustomOkBtn) radioCustomOkBtn.onclick = radioCustomAdd;
+  if (radioCustomCancelBtn) radioCustomCancelBtn.onclick = () => { radioCustomFormEl.style.display = "none"; };
+  if (radioCustomUrlEl) {
+    radioCustomUrlEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        radioCustomPlay();
+      }
+    });
+  }
+}
+radioCustomInit();
+
+function paintRadio() {
+  const st = radioCur;
+  radioNowEl.textContent = st ? st.name : "станция не выбрана";
+  radioSubEl.textContent = st
+    ? (radioPlaying ? "играет · " + (st.genre || "") : "пауза · " + (st.genre || ""))
+    : "включи и слушай";
+  radioPlayBtn.textContent = radioPlaying ? "⏸" : "▶";
+  radioPlayBtn.classList.toggle("on", radioPlaying);
+  radioBtnEl.classList.toggle("on", radioPlaying);
+  for (const b of radioListEl.querySelectorAll("button")) {
+    b.classList.toggle("on", b.dataset.id === (st && st.id));
+  }
+  if (typeof updateRadioLabels === "function") updateRadioLabels();
+}
+
+// ---------- приглушение эфира на время ответа и речи Байта ----------
+// Раньше радио играло в полную силу одновременно с голосом Байта — два звука
+// накладывались, и не было слышно ни того, ни другого. Теперь на время, пока
+// Байт думает над ответом и пока говорит, эфир уходит почти в ноль, а после
+// возвращается ровно на тот уровень громкости, который был у пользователя.
+const RADIO_DUCK_VOLUME = 0.03; // «еле слышно», но поток не замолкает
+let radioDuckBusy = false; // идёт ответ: движок получает запрос и работает
+let radioDuckTts = false; // Байт сейчас говорит (озвучка)
+let radioDuckMic = false; // идёт запись голоса: пользователь диктует запрос
+let radioDuckTimer = 0; // страховка: не держим тишину дольше 5 минут
+
+function radioIsDucked() {
+  return radioDuckBusy || radioDuckTts || radioDuckMic;
+}
+
+function radioApplyVolume() {
+  // ползунок и сохранённая громкость всегда показывают «настоящий» уровень
+  // пользователя, а сам поток приглушаем отдельно — поэтому возврат точный
+  radioAudio.volume = radioIsDucked() ? Math.min(radioVolume, RADIO_DUCK_VOLUME) : radioVolume;
+  const pct = Math.round(radioVolume * 100);
+  radioVolEl.value = String(pct);
+  radioVolValEl.textContent = String(pct);
+  // музыка приглушается вместе с радио: Байт говорит — песня не перебивает
+  try {
+    if (typeof musicApplyVolume === "function") musicApplyVolume();
+  } catch {}
+}
+
+function radioDuck(kind, on) {
+  if (kind === "busy") radioDuckBusy = !!on;
+  else if (kind === "mic") radioDuckMic = !!on;
+  else radioDuckTts = !!on;
+  radioApplyVolume();
+  if (radioIsDucked()) {
+    clearTimeout(radioDuckTimer);
+    radioDuckTimer = setTimeout(() => {
+      radioDuckBusy = false;
+      radioDuckTts = false;
+      radioDuckMic = false;
+      radioApplyVolume();
+    }, 5 * 60 * 1000);
+  } else if (radioDuckTimer) {
+    clearTimeout(radioDuckTimer);
+    radioDuckTimer = 0;
+  }
+}
+
+function radioSetVolume(v, save) {
+  radioVolume = Math.round(Math.max(0, Math.min(1, Number(v))) * 100) / 100;
+  radioApplyVolume();
+  if (save) window.bait.settingsSet({ radioVolume: radioVolume });
+}
+
+function radioPlayStation(st, save) {
+  if (!st || !st.url) return;
+  // переключили станцию — старую запись закрываем и сохраняем
+  if (radioRecActive && (!radioCur || radioCur.id !== st.id)) radioToggleRec();
+  // одновременно радио и музыка не играют: включаем то, что выбрали
+  if (musicPlaying) musicStopNow();
+  radioCur = st;
+  radioPlaying = true;
+  try {
+    const mode = mediaSetSrc(radioAudio, st.url);
+    eqResume(); // эквалайзер мог усыпить звуковой контекст
+    if (mode === "direct") {
+      const p = radioAudio.play();
+      if (p && p.catch) p.catch(() => { radioPlaying = false; paintRadio(); });
+    } else if (mode === "hls") {
+      radioAudio.play().catch(() => {});
+    } else {
+      // нет hls.js или ошибка — честно показываем, что станция не играет
+      radioPlaying = false;
+      paintRadio();
+    }
+  } catch (e) {
+    radioPlaying = false;
+  }
+  if (save !== false) window.bait.settingsSet({ radioStation: st.id });
+  paintRadio();
+  try {
+    mediaActiveSync("radio");
+  } catch (e) {}
+}
+
+function radioStopNow(save) {
+  if (radioRecActive) radioToggleRec();
+  try {
+    mediaClearHls(radioAudio);
+    radioAudio.pause();
+    radioAudio.removeAttribute("src");
+    radioAudio.load();
+  } catch (e) {}
+  radioPlaying = false;
+  if (save) window.bait.settingsSet({ radioStation: radioCur ? radioCur.id : "" });
+  paintRadio();
+  try {
+    mediaActiveSync();
+  } catch (e) {}
+}
+
+function radioStep(dir) {
+  const list = radioData.stations || [];
+  if (!list.length) return;
+  let i = list.findIndex((s) => radioCur && s.id === radioCur.id);
+  if (i < 0) i = dir > 0 ? -1 : 0;
+  const n = (i + dir + list.length) % list.length;
+  radioPlayStation(list[n]);
+}
+
+function radioBuildGenres() {
+  radioGenresEl.innerHTML = "";
+  for (const g of radioData.genres || []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = g;
+    b.dataset.genre = g;
+    b.classList.toggle("on", g === radioGenre);
+    b.onclick = () => {
+      radioGenre = g;
+      radioBuildGenres();
+      radioBuildList();
+    };
+    radioGenresEl.appendChild(b);
+  }
+}
+
+function radioBuildList() {
+  radioListEl.innerHTML = "";
+  const all = (radioData.stations || []);
+  const list = radioGenre === "все"
+    ? all
+    : all.filter((s) => (radioGenre === "зарубежные" ? s.foreign : s.genre === radioGenre));
+  if (!list.length) {
+    const d = document.createElement("div");
+    d.style.cssText = "font-size:11.5px;color:var(--dim);padding:4px 2px";
+    d.textContent = "в этом стиле пока нет станций";
+    radioListEl.appendChild(d);
+    return;
+  }
+  for (const s of list) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.id = s.id;
+    b.textContent = s.name;
+    b.classList.toggle("on", !!radioCur && radioCur.id === s.id);
+    b.onclick = () => radioPlayStation(s);
+    radioListEl.appendChild(b);
+  }
+}
+
+async function radioInit() {
+  if (radioLoaded) return;
+  let data = null;
+  let s = null;
+  try {
+    data = await window.bait.radioStations();
+    s = await window.bait.settingsGet();
+  } catch (e) {}
+  radioData = data || { stations: [], genres: [] };
+  customStations = s && Array.isArray(s.customStations) ? s.customStations : [];
+  radioSetVolume(s && Number.isFinite(Number(s.radioVolume)) ? Number(s.radioVolume) : 0.8, false);
+  radioCustomMerge();
+  const saved = radioStationById((s && s.radioStation) || "");
+  if (saved) radioCur = saved;
+  radioLoaded = true;
+  radioBuildGenres();
+  radioBuildList();
+  radioBuildCustomList();
+  paintRadio();
+}
+
+function radioOnEvent(ev) {
+  if (!ev || !ev.action) return;
+  radioAnswerPending = true;
+  if (ev.action === "play" && ev.station) {
+    if (Number.isFinite(Number(ev.volume))) radioSetVolume(Number(ev.volume), false);
+    radioPlayStation(ev.station, false);
+    return;
+  }
+  if (ev.action === "stop") {
+    radioStopNow(false);
+    return;
+  }
+  if (ev.action === "resume") {
+    if (!radioPlaying && radioCur) radioPlayStation(radioCur);
+    return;
+  }
+  if (ev.action === "volume" && Number.isFinite(Number(ev.volume))) {
+    radioSetVolume(Number(ev.volume), false);
+  }
+}
+
+radioBtnEl.onclick = async () => {
+  if (radioPanel.classList.contains("on")) {
+    radioPanel.classList.remove("on");
+    return;
+  }
+  voicePanel.classList.remove("on");
+  histPanel.classList.remove("on");
+  musicPanel.classList.remove("on");
+  radioPanel.classList.add("on");
+  await radioInit();
+};
+
+radioPlayBtn.onclick = () => {
+  if (radioPlaying) {
+    radioAudio.pause();
+    radioPlaying = false;
+    paintRadio();
+    return;
+  }
+  if (radioCur) radioPlayStation(radioCur);
+  else if (radioData.stations.length) radioPlayStation(radioData.stations[0]);
+};
+
+radioStopBtn.onclick = () => radioStopNow(false);
+radioPrevBtn.onclick = () => radioStep(-1);
+radioNextBtn.onclick = () => radioStep(1);
+radioRecBtn.onclick = () => radioToggleRec();
+document.getElementById("radioAllBtn").onclick = () => {
+  radioGenre = "все";
+  radioStylesEl.style.display = "block";
+  radioStyleChk.checked = true;
+  radioBuildGenres();
+  radioBuildList();
+};
+
+radioVolEl.oninput = () => radioSetVolume(Number(radioVolEl.value) / 100, false);
+radioVolEl.onchange = () => window.bait.settingsSet({ radioVolume: radioVolume });
+document.getElementById("radioVolDown").onclick = () => radioSetVolume(radioVolume - 0.1, true);
+document.getElementById("radioVolUp").onclick = () => radioSetVolume(radioVolume + 0.1, true);
+
+radioStyleChk.onchange = () => {
+  radioStylesEl.style.display = radioStyleChk.checked ? "block" : "none";
+  if (radioStyleChk.checked) {
+    if (!radioLoaded) radioInit().then(() => { radioBuildGenres(); radioBuildList(); });
+    else { radioBuildGenres(); radioBuildList(); }
+  }
+};
+
+document.addEventListener("mousedown", (e) => {
+  if (!radioPanel.classList.contains("on")) return;
+  if (radioPanel.contains(e.target) || radioBtnEl.contains(e.target)) return;
+  radioPanel.classList.remove("on");
+});
+
+radioInit();
+
+// для проверки вживую (CDP): состояние плеера
+window.baitRadioState = () => ({
+  cur: radioCur ? radioCur.id : "",
+  playing: radioPlaying,
+  src: radioAudio.src,
+  vol: radioVolume,
+  error: radioAudio.error ? radioAudio.error.code : 0,
+  paused: radioAudio.paused,
+  stations: (radioData.stations || []).length,
+});
+
+// ---------- музыка: свободные треки и своя папка ----------
+const musicBtnEl = document.getElementById("musicBtn");
+const musicPanel = document.getElementById("musicPanel");
+const musicTabFreeEl = document.getElementById("musicTabFree");
+const musicTabLocalEl = document.getElementById("musicTabLocal");
+const musicNowEl = document.getElementById("musicNow");
+const musicSubEl = document.getElementById("musicSub");
+const musicPlayBtn = document.getElementById("musicPlay");
+const musicStopBtn = document.getElementById("musicStop");
+const musicPrevBtn = document.getElementById("musicPrev");
+const musicNextBtn = document.getElementById("musicNext");
+const musicRecBtn = document.getElementById("musicRec");
+const musicVolEl = document.getElementById("musicVol");
+const musicVolValEl = document.getElementById("musicVolVal");
+const musicFreeBox = document.getElementById("musicFreeBox");
+const musicLocalBox = document.getElementById("musicLocalBox");
+const musicSearchEl = document.getElementById("musicSearch");
+const musicFindBtn = document.getElementById("musicFindBtn");
+const musicNoteEl = document.getElementById("musicNote");
+const musicListEl = document.getElementById("musicList");
+const musicLocalSearchEl = document.getElementById("musicLocalSearch");
+const musicLocalFind = document.getElementById("musicLocalFind");
+const musicLocalListEl = document.getElementById("musicLocalList");
+const musicDirBtn = document.getElementById("musicDirBtn");
+const musicRescan = document.getElementById("musicRescan");
+const musicDirInfoEl = document.getElementById("musicDirInfo");
+const musicSeekEl = document.getElementById("musicSeek");
+const musicTimeEl = document.getElementById("musicTime");
+const musicLeftEl = document.getElementById("musicLeft");
+const plSelect = document.getElementById("plSelect");
+const plNewBtn = document.getElementById("plNew");
+const plRenBtn = document.getElementById("plRen");
+const plDelBtn = document.getElementById("plDel");
+const plAddBtn = document.getElementById("plAdd");
+const plDropBtn = document.getElementById("plDrop");
+const plShuffleBtn = document.getElementById("plShuffle");
+const plRepeatBtn = document.getElementById("plRepeat");
+const plInfoEl = document.getElementById("plInfo");
+const miniPlayerEl = document.getElementById("miniPlayer");
+const miniNowEl = document.getElementById("miniNow");
+const miniSubEl = document.getElementById("miniSub");
+const miniSeekEl = document.getElementById("miniSeek");
+const miniTimeEl = document.getElementById("miniTime");
+const miniLeftEl = document.getElementById("miniLeft");
+const miniPlayEl = document.getElementById("miniPlay");
+const miniRecEl = document.getElementById("miniRec");
+const miniVolEl = document.getElementById("miniVol");
+const miniVolValEl = document.getElementById("miniVolVal");
+
+const musicAudio = new Audio();
+musicAudio.preload = "none";
+let musicVolume = 0.8;
+let musicSource = "free";
+let musicCur = null;
+let musicQueue = [];
+let musicIdx = -1;
+let musicPlaying = false;
+let musicLoaded = false;
+let musicShown = false;
+
+const musicToast = typeof radioRecToast === "function" ? radioRecToast : (m, ms) => {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = m;
+  el.classList.add("on");
+  setTimeout(() => el.classList.remove("on"), ms || 1600);
+};
+
+// сообщаем главному процессу, что звучит: от этого зависит, кому адресованы
+// команды «стоп», «дальше», «тише» — радио или музыке
+let lastMedia = "";
+function mediaActiveSync(forceKind) {
+  if (forceKind === "music" || forceKind === "radio") lastMedia = forceKind;
+  let kind = "none";
+  if (musicPlaying && radioPlaying) kind = lastMedia || "music";
+  else if (musicPlaying) kind = "music";
+  else if (radioPlaying) kind = "radio";
+  try {
+    window.bait.mediaActive(kind);
+  } catch (e) {}
+}
+
+function musicApplyVolume() {
+  musicAudio.volume = radioIsDucked() ? Math.min(musicVolume, RADIO_DUCK_VOLUME) : musicVolume;
+  const pct = Math.round(musicVolume * 100);
+  musicVolEl.value = String(pct);
+  musicVolValEl.textContent = String(pct);
+  if (miniVolEl) miniVolEl.value = String(pct);
+  if (miniVolValEl) miniVolValEl.textContent = String(pct);
+}
+
+function musicSetVolume(v, save) {
+  musicVolume = Math.round(Math.max(0, Math.min(1, Number(v))) * 100) / 100;
+  musicApplyVolume();
+  if (save) window.bait.settingsSet({ musicVolume: musicVolume });
+}
+
+function musicPaintDir(d) {
+  if (!d || !d.dir) {
+    musicDirInfoEl.textContent = "папка не выбрана";
+    return;
+  }
+  const when = d.at ? " · обновлено " + new Date(d.at).toLocaleString("ru-RU") : "";
+  musicDirInfoEl.textContent = d.dir + " · " + (d.count || 0) + " треков" + when;
+}
+
+function musicArtistOf(t) {
+  if (!t) return "";
+  if (t.source === "local") return t.artist || "моя папка";
+  if (t.source === "archive") return t.artist || "открытый архив";
+  return t.artist || "Audius";
+}
+
+function musicPaintLists() {
+  for (const el of [musicListEl, musicLocalListEl]) {
+    for (const b of el.querySelectorAll("button")) {
+      b.classList.toggle("on", !!musicCur && b.dataset.id === musicCur.id);
+    }
+  }
+}
+
+function musicTogglePlay() {
+  if (musicPlaying) {
+    musicAudio.pause();
+    musicPlaying = false;
+    musicPaint();
+    return;
+  }
+  if (musicCur) musicPlayTrack(musicCur);
+  else if (musicQueue.length) {
+    musicIdx = 0;
+    musicPlayTrack(musicQueue[0]);
+  } else {
+    (musicSource === "local" ? musicLocalSearchEl : musicSearchEl).focus();
+  }
+}
+
+function musicPaint() {
+  musicNowEl.textContent = musicCur ? musicCur.title || "трек" : "трек не выбран";
+  musicSubEl.textContent = musicCur
+    ? musicArtistOf(musicCur) + (musicPlaying ? " · играет" : " · пауза")
+    : "выбери трек или свою папку";
+  musicPlayBtn.textContent = musicPlaying ? "⏸" : "▶";
+  musicPlayBtn.classList.toggle("on", musicPlaying);
+  musicBtnEl.classList.toggle("on", musicPlaying);
+  musicPaintLists();
+  try {
+    plPaint();
+  } catch (e) {}
+  if (miniPlayerEl) {
+    miniPlayerEl.classList.toggle("on", musicShown);
+    if (miniNowEl) {
+      miniNowEl.textContent = musicCur ? musicCur.title || "трек" : "";
+    }
+    if (miniSubEl) {
+      miniSubEl.textContent = musicCur
+        ? musicArtistOf(musicCur) + (musicPlaying ? " · играет" : " · пауза")
+        : "";
+    }
+    if (miniPlayEl) {
+      miniPlayEl.textContent = musicPlaying ? "⏸" : "▶";
+      miniPlayEl.classList.toggle("on", musicPlaying);
+    }
+  }
+  if (musicPlaying) mediaActiveSync("music");
+}
+
+// ---------- шкала проигрывания (как в winamp: 1:23 / 3:45, осталось 2:22) ----------
+let musicSeeking = false;
+
+function musicFmt(sec) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (x) => String(x).padStart(2, "0");
+  return h ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s);
+}
+
+function musicPaintTime() {
+  if (!musicTimeEl) return;
+  const dur = Number.isFinite(musicAudio.duration) && musicAudio.duration > 0 ? musicAudio.duration : 0;
+  const cur = Math.max(0, Number(musicAudio.currentTime) || 0);
+  const pct = dur ? String(Math.round((Math.min(cur, dur) / dur) * 1000)) : "0";
+  const timeText = musicFmt(cur) + " / " + musicFmt(dur);
+  const leftText = dur && cur < dur ? "осталось " + musicFmt(dur - cur) : "";
+  if (!musicSeeking) {
+    if (musicSeekEl) musicSeekEl.value = pct;
+    if (miniSeekEl) miniSeekEl.value = pct;
+  }
+  musicTimeEl.textContent = timeText;
+  if (musicLeftEl) musicLeftEl.textContent = leftText;
+  if (miniTimeEl) miniTimeEl.textContent = timeText;
+  if (miniLeftEl) miniLeftEl.textContent = leftText;
+  if (musicSeekEl) musicSeekEl.disabled = !dur;
+  if (miniSeekEl) miniSeekEl.disabled = !dur;
+}
+
+function musicResetTime() {
+  musicSeeking = false;
+  if (musicSeekEl) musicSeekEl.value = "0";
+  if (miniSeekEl) miniSeekEl.value = "0";
+  if (musicTimeEl) musicTimeEl.textContent = "0:00 / 0:00";
+  if (miniTimeEl) miniTimeEl.textContent = "0:00 / 0:00";
+  if (musicLeftEl) musicLeftEl.textContent = "";
+  if (miniLeftEl) miniLeftEl.textContent = "";
+}
+
+musicAudio.addEventListener("timeupdate", musicPaintTime);
+musicAudio.addEventListener("loadedmetadata", musicPaintTime);
+musicAudio.addEventListener("durationchange", musicPaintTime);
+musicAudio.addEventListener("emptied", musicResetTime);
+
+// оба ползунка (в панели и над чатом) перематывают одинаково
+function musicBindSeek(el) {
+  if (!el) return;
+  const seekTo = () => {
+    const dur = Number(musicAudio.duration);
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    musicAudio.currentTime = (Number(el.value) / 1000) * dur;
+    musicPaintTime();
+  };
+  el.addEventListener("pointerdown", () => { musicSeeking = true; });
+  el.addEventListener("input", seekTo);
+  el.addEventListener("change", () => { musicSeeking = false; seekTo(); });
+  el.addEventListener("pointerup", () => { musicSeeking = false; seekTo(); });
+}
+musicBindSeek(musicSeekEl);
+musicBindSeek(miniSeekEl);
+
+function musicTabPaint() {
+  const local = musicSource === "local";
+  musicTabFreeEl.classList.toggle("on", !local);
+  musicTabLocalEl.classList.toggle("on", local);
+  musicFreeBox.style.display = local ? "none" : "block";
+  musicLocalBox.style.display = local ? "block" : "none";
+}
+
+function musicSetSource(src) {
+  musicSource = src === "local" ? "local" : "free";
+  musicTabPaint();
+  window.bait.settingsSet({ musicSource: musicSource });
+  // переключились на свою папку — подтягиваем песни, если список ещё пуст
+  if (musicSource === "local" && !localAll.length) musicFindLocal(true);
+}
+
+function musicRenderList(el, tracks) {
+  el.innerHTML = "";
+  if (!tracks || !tracks.length) {
+    const d = document.createElement("div");
+    d.style.cssText = "font-size:11.5px;color:var(--dim);padding:4px 2px";
+    d.textContent = "ничего не нашлось";
+    el.appendChild(d);
+    return;
+  }
+  tracks.forEach((t, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.id = t.id;
+    b.textContent = t.title || "(без названия)";
+    if (t.artist) {
+      const s = document.createElement("span");
+      s.className = "tr-artist";
+      s.textContent = t.artist;
+      b.appendChild(s);
+    }
+    b.classList.toggle("on", !!musicCur && musicCur.id === t.id);
+    b.onclick = () => {
+      musicQueue = tracks.slice();
+      musicIdx = i;
+      musicPlayTrack(t);
+    };
+    el.appendChild(b);
+  });
+}
+
+function musicPlayTrack(t) {
+  if (!t || !t.url) return;
+  // одновременно радио и музыка не играют: включаем то, что выбрали
+  if (radioPlaying) radioStopNow(false);
+  musicCur = t;
+  musicPlaying = true;
+  musicShown = true;
+  musicResetTime();
+  try {
+    musicAudio.src = t.url;
+    musicAudio.load();
+    eqResume();
+    const p = musicAudio.play();
+    if (p && p.catch) p.catch(() => { musicPlaying = false; musicPaint(); });
+  } catch (e) {
+    musicPlaying = false;
+  }
+  musicPaint();
+}
+
+function musicStopNow() {
+  try {
+    musicAudio.pause();
+    musicAudio.removeAttribute("src");
+    musicAudio.load();
+  } catch (e) {}
+  musicPlaying = false;
+  musicShown = false;
+  musicResetTime();
+  musicPaint();
+  mediaActiveSync();
+}
+
+function musicStep(dir) {
+  if (!musicQueue.length) return;
+  if (musicIdx < 0) musicIdx = 0;
+  let n;
+  if (musicShuffle && dir > 0 && musicQueue.length > 1) {
+    n = musicIdx;
+    while (n === musicIdx && musicQueue.length > 1) n = Math.floor(Math.random() * musicQueue.length);
+  } else {
+    n = (musicIdx + dir + musicQueue.length) % musicQueue.length;
+  }
+  musicIdx = n;
+  musicPlayTrack(musicQueue[n]);
+}
+
+async function musicFindFree() {
+  const q = musicSearchEl.value.trim();
+  if (!q) return;
+  musicNoteEl.textContent = "ищу…";
+  musicListEl.innerHTML = "";
+  let r = null;
+  try {
+    r = await window.bait.musicSearch("free", q);
+  } catch (e) {
+    r = { ok: false, error: String(e.message || e) };
+  }
+  if (!r || !r.ok) {
+    musicNoteEl.textContent = "Не удалось найти: " + ((r && r.error) || "нет связи");
+    return;
+  }
+  musicQueue = r.tracks || [];
+  musicIdx = -1;
+  musicRenderList(musicListEl, musicQueue);
+  if (!musicQueue.length) {
+    musicNoteEl.textContent = "Ничего не нашлось. Попробуй назвать исполнителя или проверь название.";
+    return;
+  }
+  musicNoteEl.textContent = r.fallback
+    ? "Audius недоступен из твоей сети — показан открытый архив."
+    : r.source === "archive"
+      ? "Источник: открытый архив."
+      : "Источник: Audius.";
+}
+
+async function musicFindLocal(silent) {
+  const q = musicLocalSearchEl.value.trim();
+  let st = null;
+  try {
+    st = await window.bait.musicState();
+  } catch (e) {}
+  if (st && st.dir && !st.dir.dir) {
+    musicPaintDir(st.dir);
+    if (!silent) musicToast("Сначала выбери папку с музыкой", 2600);
+    return;
+  }
+  musicLocalListEl.innerHTML = "";
+  musicDirInfoEl.textContent = "читаю папку…";
+  let r = null;
+  try {
+    r = await window.bait.musicSearch("local", q);
+  } catch (e) {
+    r = { ok: false, error: String(e.message || e) };
+  }
+  try {
+    st = await window.bait.musicState();
+  } catch (e) {}
+  if (st) musicPaintDir(st.dir);
+  if (!r || !r.ok) {
+    musicToast("Папка не прочиталась: " + ((r && r.error) || "ошибка"), 2600);
+    return;
+  }
+  const found = r.tracks || [];
+  if (!q) {
+    localAll = found.slice();
+    plReload();
+  } else {
+    musicRenderLocal(found);
+  }
+  musicQueue = (q ? found : plTrackList()).slice();
+  musicIdx = -1;
+  if (!found.length) musicToast(q ? "В папке ничего похожего" : "В папке нет музыкальных файлов", 2600);
+}
+
+// ---------- плеер своей папки: список песен и плейлисты ----------
+let localAll = [];
+let playlists = [];
+let plActive = "";
+let musicShuffle = false;
+let musicRepeat = false;
+
+function plIdNew() {
+  return "pl" + Date.now().toString(36) + Math.floor(Math.random() * 100);
+}
+
+function plActiveObj() {
+  return playlists.find((p) => p.id === plActive) || null;
+}
+
+function plTrackList() {
+  const cur = plActiveObj();
+  if (!cur) return localAll.slice();
+  const byPath = new Map(localAll.map((t) => [t.path, t]));
+  return cur.tracks.map((p) => byPath.get(p)).filter(Boolean);
+}
+
+function plSaveSoon() {
+  try {
+    window.bait.settingsSet({ playlists: playlists, playlistActive: plActive });
+  } catch (e) {}
+}
+
+function plPaint() {
+  if (!plSelect) return;
+  plSelect.innerHTML = "";
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "все песни (" + localAll.length + ")";
+  plSelect.appendChild(all);
+  for (const p of playlists) {
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = p.name + " (" + p.tracks.length + ")";
+    plSelect.appendChild(o);
+  }
+  plSelect.value = plActive;
+  const cur = plActiveObj();
+  plInfoEl.textContent = cur
+    ? "плейлист «" + cur.name + "» · " + cur.tracks.length + " треков"
+    : "все песни папки · " + localAll.length + " треков";
+  const t = musicCur && musicCur.source === "local" ? musicCur : null;
+  const has = !!(cur && t && t.path && cur.tracks.includes(t.path));
+  plAddBtn.disabled = !cur || !t || !t.path || has;
+  plDropBtn.disabled = !cur || !has;
+  plRenBtn.disabled = !cur;
+  plDelBtn.disabled = !cur;
+  plShuffleBtn.classList.toggle("on", musicShuffle);
+  plRepeatBtn.classList.toggle("on", musicRepeat);
+}
+
+function plReload() {
+  plPaint();
+  musicRenderLocal(plActiveObj() ? plTrackList() : localAll);
+}
+
+function musicRenderLocal(list) {
+  musicLocalListEl.innerHTML = "";
+  if (!list || !list.length) {
+    const d = document.createElement("div");
+    d.style.cssText = "font-size:11.5px;color:var(--dim);padding:4px 2px";
+    d.textContent = plActiveObj() ? "в этом плейлисте пока пусто" : "ничего не нашлось";
+    musicLocalListEl.appendChild(d);
+    return;
+  }
+  list.forEach((t, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.id = t.id;
+    const num = document.createElement("span");
+    num.className = "tr-num";
+    num.textContent = String(i + 1);
+    const name = document.createElement("span");
+    name.className = "tr-name";
+    name.textContent = t.title || "(без названия)";
+    b.append(num, name);
+    if (t.artist) {
+      const a = document.createElement("span");
+      a.className = "tr-artist";
+      a.textContent = t.artist;
+      b.append(a);
+    }
+    b.classList.toggle("on", !!musicCur && musicCur.id === t.id);
+    b.onclick = () => {
+      musicQueue = list.slice();
+      musicIdx = i;
+      musicPlayTrack(t);
+      plPaint();
+    };
+    musicLocalListEl.appendChild(b);
+  });
+}
+
+async function musicToggleRec() {
+  if (!musicCur) {
+    musicToast("Сначала включи трек", 2200);
+    return;
+  }
+  if (musicCur.source === "audius") {
+    musicToast("Треки Audius сохранять нельзя — их правила", 2800);
+    return;
+  }
+  musicRecBtn.disabled = true;
+  try {
+    const r = await window.bait.musicSave(musicCur);
+    if (r && r.ok) musicToast("Сохранено на рабочий стол: " + r.name, 3200);
+    else musicToast("Не удалось сохранить: " + ((r && r.error) || "ошибка"), 2800);
+  } catch (e) {
+    musicToast("Не удалось сохранить: " + String(e.message || e), 2800);
+  } finally {
+    musicRecBtn.disabled = false;
+  }
+}
+
+async function musicLoadState() {
+  try {
+    const s = await window.bait.settingsGet();
+    if (s) {
+      musicSource = s.musicSource === "local" ? "local" : "free";
+      const v = Number(s.musicVolume);
+      musicSetVolume(Number.isFinite(v) ? v : 0.8, false);
+      playlists = Array.isArray(s.playlists)
+        ? s.playlists
+            .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && Array.isArray(p.tracks))
+            .map((p) => ({ id: p.id, name: p.name.slice(0, 40), tracks: p.tracks.filter((x) => typeof x === "string") }))
+            .slice(0, 100)
+        : [];
+      plActive = typeof s.playlistActive === "string" ? s.playlistActive : "";
+      if (!plActiveObj()) plActive = "";
+    }
+  } catch (e) {}
+  try {
+    const st = await window.bait.musicState();
+    if (st) musicPaintDir(st.dir);
+  } catch (e) {}
+  plPaint();
+  musicTabPaint();
+  musicLoaded = true;
+}
+
+function musicCloseOthers() {
+  for (const id of ["voicePanel", "radioPanel", "foodPanel", "histPanel"]) {
+    const p = document.getElementById(id);
+    if (p) p.classList.remove("on");
+  }
+}
+
+async function musicOpen() {
+  musicCloseOthers();
+  musicPanel.classList.add("on");
+  if (!musicLoaded) await musicLoadState();
+  // папка уже выбрана раньше — сразу показываем песни, а не пустой список
+  if (musicSource === "local" && !localAll.length) musicFindLocal(true);
+}
+
+function musicOnEvent(ev) {
+  if (!ev || !ev.action) return;
+  if (ev.action === "focus") {
+    musicOpen();
+    return;
+  }
+  if (ev.action === "play" && ev.track) {
+    const list = Array.isArray(ev.list) && ev.list.length ? ev.list : [ev.track];
+    const i = Math.max(0, list.findIndex((t) => t.id === ev.track.id));
+    if (ev.source === "local" || ev.track.source === "local") {
+      if (musicSource !== "local") musicSetSource("local");
+      musicRenderLocal(list);
+    } else {
+      if (musicSource !== "free") musicSetSource("free");
+      musicRenderList(musicListEl, list);
+    }
+    musicQueue = list.slice();
+    musicIdx = i;
+    musicOpen();
+    if (Number.isFinite(Number(ev.volume))) musicSetVolume(Number(ev.volume), false);
+    musicPlayTrack(ev.track);
+    return;
+  }
+  if (ev.action === "suggest") {
+    const list = Array.isArray(ev.list) ? ev.list : [];
+    musicOpen();
+    const el = musicSource === "local" ? musicLocalListEl : musicListEl;
+    musicQueue = list.slice();
+    musicIdx = -1;
+    musicRenderList(el, list);
+    if (musicSource === "local") musicNoteEl && (musicNoteEl.textContent = "");
+    return;
+  }
+  if (ev.action === "volume" && Number.isFinite(Number(ev.volume))) {
+    musicSetVolume(Number(ev.volume), false);
+    return;
+  }
+  if (ev.action === "stop") {
+    musicStopNow();
+    return;
+  }
+  if (ev.action === "resume") {
+    if (!musicPlaying && musicCur) musicPlayTrack(musicCur);
+    return;
+  }
+  if (ev.action === "next" || ev.action === "prev") {
+    const before = musicCur;
+    musicStep(ev.action === "next" ? 1 : -1);
+    const t = musicCur;
+    const changed = !!(t && (!before || t.id !== before.id));
+    try {
+      window.bait.musicNow(changed ? { title: t.title, artist: t.artist } : null);
+    } catch (e) {}
+    return;
+  }
+}
+
+musicAudio.addEventListener("ended", () => {
+  if (musicRepeat && musicCur) {
+    try {
+      musicAudio.currentTime = 0;
+      const p = musicAudio.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+    return;
+  }
+  musicStep(1);
+});
+musicAudio.addEventListener("error", () => {
+  if (!musicCur) return;
+  musicToast("Не удалось включить: " + (musicCur.title || "трек"), 2600);
+  musicPlaying = false;
+  musicPaint();
+});
+
+// ---------- эквалайзер (как в winamp/aimp) ----------
+// Звук радио и музыки пропускаем через Web Audio: 10 полос + готовые пресеты.
+// Пока эквалайзер не включён, элементы играют напрямую — ничего не меняется.
+const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_PRESETS = [
+  ["Выключен", null],
+  ["Свой", null],
+  ["Flat (ровно)", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+  ["Full Bass", [6, 5.5, 4.5, 2.5, 0, -1.5, -3, -3.5, -3.5, -3]],
+  ["Full Treble", [-3.5, -3.5, -3, -1.5, 0, 1.5, 3, 4.5, 5.5, 6]],
+  ["Full Bass & Treble", [5.5, 5.5, 4, 2, 0, -1.5, -1, 1.5, 4, 5]],
+  ["Rock", [5, 4, 3, 1.5, -0.5, -1, 0.5, 3, 4, 4.5]],
+  ["Pop", [-1.5, 0, 2, 3.5, 3, 1, 0, -1, -1, -1]],
+  ["Rap", [5.5, 4.5, 2, 0.5, -0.5, 0.5, 1.5, 2, 3, 3.5]],
+  ["Hip-Hop", [5, 4, 1.5, 2.5, 0, -1, 1, 1.5, 2.5, 3]],
+  ["Jazz", [3.5, 3, 1.5, 1, 0, -1, 0, 1, 2.5, 3]],
+  ["Classical", [3.5, 3, 2, 1.5, 0, -1.5, 0, 1.5, 3, 3.5]],
+  ["Dance", [5, 4, 1.5, 0, 0, -2, 1, 3, 4, 4]],
+  ["Techno", [5, 4, 1, 0, -1.5, -1, 0, 3, 4.5, 5]],
+  ["Reggae", [3.5, 2.5, 0, 0, -0.5, 1.5, 2.5, 3, 3, 2.5]],
+  ["Vocal", [-2, -1, 0, 1.5, 3, 3.5, 3, 1.5, 0, -1]],
+  ["Live", [-1.5, 0, 1.5, 2.5, 2.5, 1, 0, -1, -1, -1.5]],
+  ["Party", [3.5, 3, 2, 0.5, 0, -1, 0.5, 2, 3, 3.5]],
+  ["Soft", [2, 1, 0, -0.5, 0, 1, 2, 2.5, 2, 1.5]],
+  ["Bass Boost", [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]],
+  ["Treble Boost", [0, 0, 0, 0, 0, 0, 2, 4, 5.5, 6]],
+];
+let eqOn = false;
+let eqPreset = "Выключен";
+let eqBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+let eqCtx = null;
+let eqSaveTimer = 0;
+const eqSources = new Map(); // элемент <audio> -> { src, pre, nodes }
+
+function eqEnsure(el) {
+  if (!el) return null;
+  if (eqSources.has(el)) return eqSources.get(el);
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  try {
+    if (!eqCtx) eqCtx = new Ctx();
+    if (eqCtx.state === "suspended") eqCtx.resume().catch(() => {});
+    const src = eqCtx.createMediaElementSource(el);
+    const pre = eqCtx.createGain();
+    pre.gain.value = 1;
+    const nodes = EQ_BANDS.map((hz) => {
+      const b = eqCtx.createBiquadFilter();
+      b.type = "peaking";
+      b.frequency.value = hz;
+      b.Q.value = 1;
+      b.gain.value = 0;
+      return b;
+    });
+    src.connect(pre);
+    let last = pre;
+    for (const n of nodes) {
+      last.connect(n);
+      last = n;
+    }
+    last.connect(eqCtx.destination);
+    const rec = { src, pre, nodes };
+    eqSources.set(el, rec);
+    return rec;
+  } catch (e) {
+    return null;
+  }
+}
+
+function eqResume() {
+  if (!eqCtx) return;
+  if (eqCtx.state === "suspended") eqCtx.resume().catch(() => {});
+}
+
+function eqApply() {
+  for (const rec of eqSources.values()) {
+    rec.nodes.forEach((n, i) => {
+      n.gain.value = eqOn ? eqBands[i] : 0;
+    });
+  }
+}
+
+function eqPaintAll() {
+  for (const box of [eqRadioBoxEl, eqMusicBoxEl]) {
+    const ui = box && box._eq;
+    if (!ui) continue;
+    ui.sel.value = eqPreset;
+    ui.inputs.forEach((x, i) => {
+      x.r.value = String(eqBands[i]);
+      x.v.textContent = String(eqBands[i]);
+      x.r.disabled = !eqOn;
+    });
+    ui.bands.classList.toggle("dim", !eqOn);
+  }
+}
+
+function eqSaveSoon() {
+  clearTimeout(eqSaveTimer);
+  eqSaveTimer = setTimeout(() => {
+    try {
+      window.bait.settingsSet({ eqOn: eqOn, eqPreset: eqPreset, eqBands: eqBands.slice() });
+    } catch (e) {}
+  }, 400);
+}
+
+function eqEnable() {
+  eqEnsure(radioAudio);
+  eqEnsure(musicAudio);
+  eqResume();
+  eqApply();
+}
+
+function eqSetPreset(name) {
+  if (name === "Свой") return;
+  const p = EQ_PRESETS.find((x) => x[0] === name);
+  if (!p) return;
+  if (!p[1]) {
+    eqOn = false;
+    eqPreset = "Выключен";
+  } else {
+    eqOn = true;
+    eqPreset = name;
+    eqBands = p[1].slice();
+    eqEnable();
+  }
+  eqApply();
+  eqPaintAll();
+  eqSaveSoon();
+}
+
+function eqSetBand(i, v) {
+  const n = Math.max(-12, Math.min(12, Math.round(Number(v) || 0)));
+  eqBands[i] = n;
+  eqPreset = "Свой";
+  if (!eqOn) {
+    eqOn = true;
+    eqEnable();
+  }
+  eqApply();
+  eqPaintAll();
+  eqSaveSoon();
+}
+
+function eqBuildBox(box) {
+  if (!box) return null;
+  box.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "eqHead";
+  const title = document.createElement("span");
+  title.className = "eqTitle";
+  title.textContent = "выбор заготовки";
+  const sel = document.createElement("select");
+  sel.title = "готовые наборы, как в winamp";
+  for (const [name] of EQ_PRESETS) {
+    const o = document.createElement("option");
+    o.value = name;
+    o.textContent = name;
+    sel.appendChild(o);
+  }
+  const bandsBtn = document.createElement("button");
+  bandsBtn.type = "button";
+  bandsBtn.textContent = "Эквалайзер";
+  bandsBtn.title = "показать/скрыть полосы эквалайзера";
+  head.append(title, sel, bandsBtn);
+
+  const bands = document.createElement("div");
+  bands.className = "eqBands";
+  const inputs = [];
+  EQ_BANDS.forEach((hz, i) => {
+    const col = document.createElement("div");
+    col.className = "eqBand";
+    const r = document.createElement("input");
+    r.type = "range";
+    r.min = "-12";
+    r.max = "12";
+    r.step = "1";
+    r.value = "0";
+    r.title = hz + " Гц";
+    const h = document.createElement("div");
+    h.className = "eqHz";
+    h.textContent = hz >= 1000 ? hz / 1000 + "k" : String(hz);
+    const v = document.createElement("div");
+    v.className = "eqVal";
+    v.textContent = "0";
+    col.append(r, h, v);
+    bands.appendChild(col);
+    inputs.push({ r, v });
+    r.oninput = () => eqSetBand(i, r.value);
+    r.onchange = () => eqSaveSoon();
+  });
+
+  const note = document.createElement("div");
+  note.className = "eqNote";
+  note.textContent = "Действует и на радио, и на музыку. «Выключен» — звук без обработки.";
+
+  box.append(head, bands, note);
+  sel.onchange = () => eqSetPreset(sel.value);
+  bandsBtn.onclick = () => bands.classList.toggle("on");
+  box._eq = { sel, bands, inputs, bandsBtn };
+  return box._eq;
+}
+
+const eqRadioBoxEl = document.getElementById("radioEq");
+const eqMusicBoxEl = document.getElementById("musicEq");
+eqBuildBox(eqRadioBoxEl);
+eqBuildBox(eqMusicBoxEl);
+
+async function eqLoad() {
+  try {
+    const s = await window.bait.settingsGet();
+    if (!s) return;
+    if (Array.isArray(s.eqBands) && s.eqBands.length === EQ_BANDS.length) {
+      eqBands = s.eqBands.map((x) => Math.max(-12, Math.min(12, Number(x) || 0)));
+    }
+    eqPreset = typeof s.eqPreset === "string" && EQ_PRESETS.some((p) => p[0] === s.eqPreset) ? s.eqPreset : "Выключен";
+    eqOn = s.eqOn === true && eqPreset !== "Выключен";
+    if (eqOn) eqEnable();
+    eqApply();
+    eqPaintAll();
+  } catch (e) {}
+}
+eqLoad();
+
+// ---------- будильник и напоминания ----------
+let alarmCtx = null;
+let alarmTimer = 0;
+let alarmStopTimer = 0;
+
+function alarmBeepOnce() {
+  if (!alarmCtx) return;
+  try {
+    const o = alarmCtx.createOscillator();
+    const g = alarmCtx.createGain();
+    o.type = "sine";
+    o.frequency.value = 880;
+    const t0 = alarmCtx.currentTime;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.05);
+    g.gain.setValueAtTime(0.25, t0 + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+    o.connect(g);
+    g.connect(alarmCtx.destination);
+    o.start(t0);
+    o.stop(t0 + 0.6);
+  } catch (e) {}
+}
+
+function alarmStartBeep() {
+  alarmStopBeep();
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    alarmCtx = new Ctx();
+    if (alarmCtx.state === "suspended") alarmCtx.resume().catch(() => {});
+    alarmBeepOnce();
+    alarmTimer = setInterval(alarmBeepOnce, 1500);
+    // через минуту звонок смолкает сам
+    alarmStopTimer = setTimeout(alarmStopBeep, 60000);
+  } catch (e) {}
+}
+
+function alarmStopBeep() {
+  if (alarmTimer) {
+    clearInterval(alarmTimer);
+    alarmTimer = 0;
+  }
+  if (alarmStopTimer) {
+    clearTimeout(alarmStopTimer);
+    alarmStopTimer = 0;
+  }
+  if (alarmCtx) {
+    try {
+      alarmCtx.close();
+    } catch (e) {}
+    alarmCtx = null;
+  }
+}
+
+function alarmOnEvent(ev) {
+  const el = addMsg("bot", ev.text || "Будильник");
+  if (ev.kind === "alarm") {
+    const box = document.createElement("div");
+    box.className = "actions";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "Выключить";
+    b.onclick = () => {
+      alarmStopBeep();
+      b.disabled = true;
+      b.textContent = "выключено";
+    };
+    box.appendChild(b);
+    el.appendChild(box);
+    alarmStartBeep();
+  }
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+musicBtnEl.onclick = async () => {
+  if (musicPanel.classList.contains("on")) {
+    musicPanel.classList.remove("on");
+    return;
+  }
+  await musicOpen();
+};
+
+musicTabFreeEl.onclick = () => musicSetSource("free");
+musicTabLocalEl.onclick = () => musicSetSource("local");
+musicPlayBtn.onclick = () => musicTogglePlay();
+musicStopBtn.onclick = () => musicStopNow();
+musicPrevBtn.onclick = () => musicStep(-1);
+musicNextBtn.onclick = () => musicStep(1);
+musicRecBtn.onclick = () => musicToggleRec();
+musicFindBtn.onclick = () => musicFindFree();
+musicLocalFind.onclick = () => musicFindLocal();
+musicSearchEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") musicFindFree();
+});
+musicLocalSearchEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") musicFindLocal();
+});
+// стёрли поиск (крестик в поле или Backspace до конца) — возвращаем весь список папки
+function musicLocalReset() {
+  if (musicLocalSearchEl.value.trim()) return;
+  if (localAll.length) {
+    plReload();
+    const list = plActiveObj() ? plTrackList() : localAll;
+    musicQueue = list.slice();
+    musicIdx = musicCur ? list.findIndex((t) => t.id === musicCur.id) : -1;
+  } else {
+    musicFindLocal();
+  }
+}
+musicLocalSearchEl.addEventListener("search", musicLocalReset);
+musicLocalSearchEl.addEventListener("input", musicLocalReset);
+musicVolEl.oninput = () => musicSetVolume(Number(musicVolEl.value) / 100, false);
+musicVolEl.onchange = () => window.bait.settingsSet({ musicVolume: musicVolume });
+document.getElementById("musicVolDown").onclick = () => musicSetVolume(musicVolume - 0.1, true);
+document.getElementById("musicVolUp").onclick = () => musicSetVolume(musicVolume + 0.1, true);
+
+// те же кнопки в мини-плеере над чатом
+document.getElementById("miniPrev").onclick = () => musicStep(-1);
+document.getElementById("miniPlay").onclick = () => musicTogglePlay();
+document.getElementById("miniStop").onclick = () => musicStopNow();
+document.getElementById("miniNext").onclick = () => musicStep(1);
+miniRecEl.onclick = () => musicToggleRec();
+miniVolEl.oninput = () => musicSetVolume(Number(miniVolEl.value) / 100, false);
+miniVolEl.onchange = () => window.bait.settingsSet({ musicVolume: musicVolume });
+document.getElementById("miniVolDown").onclick = () => musicSetVolume(musicVolume - 0.1, true);
+document.getElementById("miniVolUp").onclick = () => musicSetVolume(musicVolume + 0.1, true);
+
+musicDirBtn.onclick = async () => {
+  musicDirInfoEl.textContent = "выбираю папку…";
+  let r = null;
+  try {
+    r = await window.bait.musicDirPick();
+  } catch (e) {
+    r = { ok: false, error: String(e.message || e) };
+  }
+  if (r && r.ok) {
+    musicPaintDir({ dir: r.dir, count: r.count, at: Date.now() });
+    const short = String(r.dir || "").split(/[\\/]/).filter(Boolean).pop() || r.dir;
+    musicToast("Папка выбрана: " + short + " · " + (r.count || 0) + " треков", 3000);
+    musicFindLocal();
+  } else if (r && r.error) {
+    musicToast("Не получилось: " + r.error, 2600);
+  } else {
+    musicPaintDir(r || {});
+  }
+};
+
+musicRescan.onclick = async () => {
+  musicDirInfoEl.textContent = "читаю папку…";
+  let r = null;
+  try {
+    r = await window.bait.musicScan();
+  } catch (e) {
+    r = { ok: false, error: String(e.message || e) };
+  }
+  if (r && r.ok) {
+    musicPaintDir({ dir: r.dir, count: r.count, at: Date.now() });
+    musicToast("Найдено " + (r.count || 0) + " треков", 2400);
+    musicFindLocal();
+  } else {
+    musicToast("Сначала выбери папку", 2400);
+    musicPaintDir(null);
+  }
+};
+
+// ---------- плейлисты ----------
+if (plSelect) {
+  plSelect.onchange = () => {
+    plActive = plSelect.value;
+    plReload();
+    // очередь идёт за плейлистом: «дальше» — следующая песня из него
+    const list = plActiveObj() ? plTrackList() : localAll;
+    musicQueue = list.slice();
+    musicIdx = musicCur ? list.findIndex((t) => t.id === musicCur.id) : -1;
+    plSaveSoon();
+  };
+
+  plNewBtn.onclick = () => {
+    const name = String(prompt("Название плейлиста:", "Мой плейлист") || "").trim();
+    if (!name) return;
+    const p = { id: plIdNew(), name: name.slice(0, 40), tracks: [] };
+    playlists.push(p);
+    plActive = p.id;
+    plPaint();
+    musicRenderLocal([]);
+    plSaveSoon();
+    musicToast("Плейлист «" + p.name + "» создан", 2200);
+  };
+
+  plRenBtn.onclick = () => {
+    const cur = plActiveObj();
+    if (!cur) return;
+    const name = String(prompt("Новое название плейлиста:", cur.name) || "").trim();
+    if (!name) return;
+    cur.name = name.slice(0, 40);
+    plPaint();
+    plSaveSoon();
+  };
+
+  plDelBtn.onclick = () => {
+    const cur = plActiveObj();
+    if (!cur) return;
+    if (!confirm("Удалить плейлист «" + cur.name + "»? Сами песни останутся на диске.")) return;
+    playlists = playlists.filter((p) => p.id !== cur.id);
+    plActive = "";
+    plReload();
+    plSaveSoon();
+  };
+
+  plAddBtn.onclick = () => {
+    const cur = plActiveObj();
+    const t = musicCur && musicCur.source === "local" ? musicCur : null;
+    if (!cur || !t || !t.path || cur.tracks.includes(t.path)) return;
+    cur.tracks.push(t.path);
+    plReload();
+    plSaveSoon();
+    musicToast("Добавлено в «" + cur.name + "»", 2000);
+  };
+
+  plDropBtn.onclick = () => {
+    const cur = plActiveObj();
+    const t = musicCur && musicCur.source === "local" ? musicCur : null;
+    if (!cur || !t || !t.path) return;
+    cur.tracks = cur.tracks.filter((p) => p !== t.path);
+    plReload();
+    plSaveSoon();
+    musicToast("Убрано из «" + cur.name + "»", 2000);
+  };
+
+  plShuffleBtn.onclick = () => {
+    musicShuffle = !musicShuffle;
+    plPaint();
+  };
+
+  plRepeatBtn.onclick = () => {
+    musicRepeat = !musicRepeat;
+    plPaint();
+  };
+}
+
+document.addEventListener("mousedown", (e) => {
+  if (!musicPanel.classList.contains("on")) return;
+  if (musicPanel.contains(e.target) || musicBtnEl.contains(e.target)) return;
+  musicPanel.classList.remove("on");
+});
+
+window.baitMusicState = () => ({
+  cur: musicCur ? musicCur.id : "",
+  playing: musicPlaying,
+  src: musicAudio.src,
+  vol: musicVolume,
+  source: musicSource,
+  error: musicAudio.error ? musicAudio.error.code : 0,
+  paused: musicAudio.paused,
+  queue: musicQueue.length,
+});
+
+// ---------- кухни: выбор кухни и категории блюд ----------
+const cuisineBtnEl = document.getElementById("cuisineBtn");
+const foodPanel = document.getElementById("foodPanel");
+const foodCuisinesEl = document.getElementById("foodCuisines");
+const foodCatsWrap = document.getElementById("foodCatsWrap");
+const foodCatsHead = document.getElementById("foodCatsHead");
+const foodCatsEl = document.getElementById("foodCats");
+
+const FOOD_CUISINES = [
+  ["русской", "Русская"],
+  ["азиатской", "Азиатская"],
+  ["греческой", "Греческая"],
+  ["узбекской", "Узбекская"],
+  ["грузинской", "Грузинская"],
+  ["армянской", "Армянская"],
+  ["японской", "Японская"],
+  ["европейской", "Европейская"],
+  ["французской", "Французская"],
+  ["малазийской", "Малазийская"],
+  ["вьетнамской", "Вьетнамская"],
+  ["корейской", "Корейская"],
+  ["итальянской", "Итальянская"],
+  ["мексиканской", "Мексиканская"],
+  ["китайской", "Китайская"],
+  ["турецкой", "Турецкая"],
+  ["американской", "Американская"],
+  ["индийской", "Индийская"],
+  ["бразильской", "Бразильская"],
+  ["ливанской", "Ливанская"],
+  ["марокканской", "Марокканская"],
+  ["перуанской", "Перуанская"],
+  ["немецкой", "Немецкая"],
+  ["аргентинской", "Аргентинская"],
+  ["индонезийской", "Индонезийская"],
+  ["израильской", "Израильская"],
+  ["британской", "Британская"],
+  ["эфиопской", "Эфиопская"],
+];
+
+const FOOD_CATS = [
+  ["первых", "Первые блюда"],
+  ["вторых", "Вторые блюда"],
+  ["десертов", "Десерты"],
+  ["напитков", "Напитки"],
+  ["", "Все блюда"],
+];
+
+let foodCuisine = "";
+
+function foodSend(catQ) {
+  if (!foodCuisine) return;
+  const text = catQ
+    ? `топ 400 ${catQ} блюд ${foodCuisine} кухни`
+    : `топ 400 блюд ${foodCuisine} кухни`;
+  foodPanel.classList.remove("on");
+  if (busy) return;
+  window.bait.chat(text);
+}
+
+function foodPaintCats() {
+  foodCatsEl.innerHTML = "";
+  for (const [q, label] of FOOD_CATS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = () => foodSend(q);
+    foodCatsEl.appendChild(b);
+  }
+}
+
+for (const [gen, label] of FOOD_CUISINES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.gen = gen;
+  b.textContent = label;
+  b.onclick = () => {
+    foodCuisine = gen;
+    for (const other of foodCuisinesEl.children) other.classList.toggle("on", other.dataset.gen === gen);
+    foodCatsHead.textContent = label + " кухня — что показать?";
+    foodCatsWrap.style.display = "block";
+    foodPaintCats();
+  };
+  foodCuisinesEl.appendChild(b);
+}
+
+cuisineBtnEl.onclick = () => {
+  if (foodPanel.classList.contains("on")) {
+    foodPanel.classList.remove("on");
+    return;
+  }
+  voicePanel.classList.remove("on");
+  radioPanel.classList.remove("on");
+  histPanel.classList.remove("on");
+  foodPanel.classList.add("on");
+};
+
+document.addEventListener("mousedown", (e) => {
+  if (!foodPanel.classList.contains("on")) return;
+  if (foodPanel.contains(e.target) || cuisineBtnEl.contains(e.target)) return;
+  foodPanel.classList.remove("on");
+});
+
 

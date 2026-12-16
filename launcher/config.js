@@ -67,6 +67,15 @@ const config = {
     if (process.env.BAIT_STT_MODEL) return process.env.BAIT_STT_MODEL;
     return fs.existsSync(path.join(ROOT, "voice-runtime", "model")) ? path.join(ROOT, "voice-runtime", "model") : "";
   },
+  // английская модель (необязательна): если скачана — Байт понимает английскую речь
+  get sttModelEn() {
+    if (process.env.BAIT_STT_MODEL_EN) return process.env.BAIT_STT_MODEL_EN;
+    for (const name of ["model-en", "model-small-en"]) {
+      const p = path.join(ROOT, "voice-runtime", name);
+      if (fs.existsSync(p)) return p;
+    }
+    return "";
+  },
   voiceName: process.env.BAIT_VOICE_NAME || "Microsoft Irina Desktop",
   voiceRate: Number(process.env.BAIT_VOICE_RATE || 0),
   settingsPath: path.join(ROOT, "data", "settings.json"),

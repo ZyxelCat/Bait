@@ -53,6 +53,38 @@ function hasNvidia() {
 }
 
 // ---------- скачивание с докачкой ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Размер файла по ссылке (HEAD). Нужен, чтобы не скачивать резервную ссылку,
+// которая отдаёт ДРУГУЮ версию файла: раньше такой резерв качался целиком
+// и всё равно не проходил проверку контрольной суммы.
+function headSize(url, redirects = 0) {
+  return new Promise((resolve) => {
+    if (redirects > 5) return resolve(0);
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return resolve(0);
+    }
+    if (u.protocol !== "https:") return resolve(0);
+    const req = https.request(
+      { hostname: u.hostname, path: u.pathname + u.search, method: "HEAD", headers: { "User-Agent": "Bait/0.1" } },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          return headSize(new URL(res.headers.location, url).toString(), redirects + 1).then(resolve);
+        }
+        res.resume();
+        resolve(Number(res.headers["content-length"] || 0));
+      },
+    );
+    req.setTimeout(8000, () => req.destroy());
+    req.on("error", () => resolve(0));
+    req.end();
+  });
+}
+
 function downloadOnce(url, dest, onProgress, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 6) return reject(new Error("слишком много перенаправлений"));
@@ -70,8 +102,11 @@ function downloadOnce(url, dest, onProgress, redirects = 0) {
           return downloadOnce(next, dest, onProgress, redirects + 1).then(resolve, reject);
         }
         if (code === 416) {
+          // сервер считает, что файл уже полный, но он мог быть битым — качаем заново
           res.resume();
-          return resolve({ resumed: true });
+          rm(dest);
+          if (redirects > 6) return reject(new Error("HTTP 416"));
+          return downloadOnce(url, dest, onProgress, redirects + 1).then(resolve, reject);
         }
         if (code !== 200 && code !== 206) {
           res.resume();
@@ -104,13 +139,19 @@ function downloadOnce(url, dest, onProgress, redirects = 0) {
         });
         res.pipe(ws);
         ws.on("finish", () => {
-          ws.close(() => resolve({ got, total }));
+          ws.close(() => {
+            // поток мог оборваться на середине — это не «готово», а повод докачать
+            if (total && got < total) return reject(new Error("скачивание оборвалось"));
+            resolve({ got, total });
+          });
         });
         ws.on("error", reject);
         res.on("error", reject);
       },
     );
     req.on("error", reject);
+    // без таймаута зависшее соединение держало обновление бесконечно
+    req.setTimeout(45000, () => req.destroy(new Error("таймаут загрузки")));
     req.end();
   });
 }
@@ -146,6 +187,109 @@ function create(config, manifest, hooks = {}) {
   const components = manifest.components || {};
   const cache = cacheDir();
 
+  // версии установленных частей: data\components-versions.json
+  const versionsFile = path.join(root, "data", "components-versions.json");
+  function readVersions() {
+    try {
+      const j = JSON.parse(fs.readFileSync(versionsFile, "utf8"));
+      return j && typeof j === "object" ? j : {};
+    } catch {
+      return {};
+    }
+  }
+  const installed = readVersions();
+  // первый запуск: считаем, что установлено ровно то, что в текущем манифесте
+  if (!Object.keys(installed).length) {
+    for (const [cid, cc] of Object.entries(components)) {
+      if (!isReady(cid)) continue;
+      for (const pid of cc.parts || []) {
+        const p = parts[pid];
+        if (p && p.version) installed[pid] = { version: String(p.version), at: new Date().toISOString() };
+      }
+    }
+    if (Object.keys(installed).length) saveVersions();
+  }
+  // запись о какой-то части потерялась, но часть установлена — берём версию из текущего манифеста
+  {
+    let filled = false;
+    for (const [cid, cc] of Object.entries(components)) {
+      if (!isReady(cid)) continue;
+      for (const pid of cc.parts || []) {
+        if (installed[pid] && installed[pid].version) continue;
+        const p = parts[pid];
+        if (p && p.version) {
+          installed[pid] = { version: String(p.version), at: new Date().toISOString() };
+          filled = true;
+        }
+      }
+    }
+    if (filled) saveVersions();
+  }
+  function saveVersions() {
+    try {
+      fs.mkdirSync(path.dirname(versionsFile), { recursive: true });
+      fs.writeFileSync(versionsFile, JSON.stringify(installed, null, 2), "utf8");
+    } catch {}
+  }
+
+  // сравнение версий: "b12376" > "b12000", "0.22" > "0.21", "2026.11" > "2025.12"
+  function cmpVersion(a, b) {
+    const na = String(a || "").match(/\d+/g) || [];
+    const nb = String(b || "").match(/\d+/g) || [];
+    const n = Math.max(na.length, nb.length);
+    for (let i = 0; i < n; i++) {
+      const x = parseInt(na[i] || "0", 10);
+      const y = parseInt(nb[i] || "0", 10);
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return String(a || "") === String(b || "") ? 0 : 1;
+  }
+
+  function installedVersion(pid) {
+    return (installed[pid] && installed[pid].version) || "";
+  }
+
+  // понятные названия частей для окна обновлений
+  const PART_TITLES = {
+    "engine-cpu": "движок (процессор)",
+    "engine-cuda": "движок (видеокарта NVIDIA)",
+    "cudart-cuda": "библиотеки CUDA",
+    "python-embed": "Python",
+    "vosk-model": "русская модель распознавания",
+    "vosk-model-en": "английская модель распознавания",
+    "voice-pkgs": "библиотеки голоса",
+    "silero-hub": "нейроголос Silero",
+    "univer-cli": "офис Univer",
+  };
+
+  // что можно обновить: сравниваем удалённый манифест с тем, что установлено
+  function updates(remote) {
+    const rp = (remote && remote.parts) || {};
+    const out = [];
+    for (const [id, c] of Object.entries(components)) {
+      if (!isReady(id)) continue; // не установлено — это не обновление, а первая докачка
+      const list = (c.parts || []).filter((pid) => rp[pid] && rp[pid].version);
+      const newer = list.filter((pid) => {
+        const cur = installedVersion(pid);
+        return cmpVersion(rp[pid].version, cur) > 0;
+      });
+      if (newer.length) {
+        out.push({
+          id,
+          title: c.title || id,
+          parts: newer.map((pid) => ({
+            id: pid,
+            title: PART_TITLES[pid] || pid,
+            from: installedVersion(pid) || "устаревшая версия",
+            to: String(rp[pid].version),
+            size: Number(rp[pid].size) || 0,
+          })),
+        });
+      }
+    }
+    return out;
+  }
+
   function isReady(id) {
     const c = components[id];
     if (!c) return false;
@@ -168,58 +312,82 @@ function create(config, manifest, hooks = {}) {
     return total;
   }
 
-  async function fetchPart(pid, onPart) {
-    const p = parts[pid];
+  async function fetchPart(pid, onPart, mParts) {
+    const p = (mParts || parts)[pid];
     if (!p) throw new Error("нет описания части " + pid);
     const dest = path.join(cache, p.file);
-    const good = fileSize(dest) === Number(p.size);
-    if (!good) {
-      // битый или недокачанный файл — докачиваем или качаем заново
-      const urls = p.urls || [];
-      let err = null;
-      for (const url of urls) {
-        try {
-          log("качаю " + p.file + " с " + new URL(url).hostname);
-          await downloadOnce(url, dest, (pr) => onPart && onPart(pr, p));
-          if (fileSize(dest) === Number(p.size)) {
-            err = null;
-            break;
-          }
-          err = new Error("размер не совпал");
-          rm(dest);
-        } catch (e) {
-          err = e;
-          log("источник не ответил: " + (e.message || e));
-          rm(dest);
-        }
+    const wantSize = Number(p.size) || 0;
+    const sizeOk = () => (wantSize ? fileSize(dest) === wantSize : fileSize(dest) > 0);
+    const sumOk = async () => !p.sha256 || (await sha256(dest)) === p.sha256;
+
+    // Уже скачанный файл берём только если он целый. Раньше проверялся лишь размер:
+    // битый файл того же размера сразу давал «контрольная сумма не сошлась»,
+    // и обновление стояло, пока пользователь не нажмёт кнопку ещё раз.
+    if (sizeOk() && (await sumOk())) return dest;
+    rm(dest);
+
+    const urls = p.urls || [];
+    let lastErr = null;
+    for (const url of urls) {
+      // Резервная ссылка может указывать на другую версию: качать её бессмысленно
+      const head = await headSize(url);
+      if (wantSize && head > 0 && head !== wantSize) {
+        log("пропускаю источник (отдаёт другой файл: " + head + " вместо " + wantSize + " байт)");
+        continue;
       }
-      if (err) throw err;
-    }
-    const sum = await sha256(dest);
-    if (p.sha256 && sum !== p.sha256) {
+      // обрыв, таймаут или неверный файл — пробуем ещё раз с докачкой
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          log("качаю " + p.file + " с " + new URL(url).hostname + (attempt > 1 ? " (попытка " + attempt + ")" : ""));
+          await downloadOnce(url, dest, (pr) => onPart && onPart(pr, p));
+        } catch (e) {
+          lastErr = e;
+          log("загрузка не удалась: " + (e.message || e));
+          if (attempt < 3) await sleep(1000 * attempt);
+          continue;
+        }
+        if (!sizeOk()) {
+          lastErr = new Error("размер не совпал: " + p.file);
+          rm(dest);
+          continue;
+        }
+        if (!(await sumOk())) {
+          lastErr = new Error("контрольная сумма не сошлась: " + p.file);
+          rm(dest);
+          continue; // скачать заново, а не падать сразу
+        }
+        return dest;
+      }
       rm(dest);
-      throw new Error("контрольная сумма не сошлась: " + p.file);
     }
-    return dest;
+    throw lastErr || new Error("не удалось скачать " + p.file);
   }
 
-  async function install(id, onProgress) {
-    const c = components[id];
+  async function install(id, onProgress, opts) {
+    // opts.manifest — свежий манифест из интернета: при обновлении берём
+    // новые адреса и версии оттуда, а не из копии, вшитой в программу
+    const m = (opts && opts.manifest) || manifest;
+    const mParts = m.parts || parts;
+    const c = (m.components || components)[id];
     if (!c) return false;
-    if (isReady(id)) return true;
+    if (isReady(id) && !(opts && opts.force)) return true;
     const list = c.parts || [];
-    const totals = list.map((pid) => Number((parts[pid] || {}).size) || 0);
+    const totals = list.map((pid) => Number((mParts[pid] || {}).size) || 0);
     const all = totals.reduce((a, b) => a + b, 0);
     let done = 0;
     for (let i = 0; i < list.length; i++) {
       const pid = list[i];
-      const p = parts[pid];
+      const p = mParts[pid];
+      if (!p) {
+        log("в новом манифесте нет части " + pid + ", пропускаю");
+        continue;
+      }
       const base = done;
       const zip = await fetchPart(pid, (pr) => {
         if (!onProgress) return;
         const pct = all ? Math.min(99, Math.round(((base + (pr.got || 0)) / all) * 100)) : 0;
         onProgress({ id, title: c.title, pct, speed: pr.speed || 0, got: base + (pr.got || 0), total: all });
-      });
+      }, mParts);
       const dest = path.join(root, p.dest || ".");
       if (onProgress) {
         onProgress({
@@ -233,6 +401,19 @@ function create(config, manifest, hooks = {}) {
         });
       }
       await unzip(zip, dest);
+      // переименование делаем ДО записи файлов-маркеров: иначе rename снесёт маркер
+      if (p.rename && p.rename.from) {
+        const from = path.join(dest, p.rename.from);
+        const to = path.join(dest, p.rename.to);
+        if (fs.existsSync(from)) {
+          rm(to);
+          try {
+            fs.renameSync(from, to);
+          } catch (e) {
+            log("не удалось переименовать: " + e.message);
+          }
+        }
+      }
       // некоторые архивы нужно донастроить сразу после распаковки
       for (const w of p.write || []) {
         try {
@@ -254,6 +435,10 @@ function create(config, manifest, hooks = {}) {
             log("не удалось переименовать: " + e.message);
           }
         }
+      }
+      if (p.version) {
+        installed[pid] = { version: String(p.version), at: new Date().toISOString() };
+        saveVersions();
       }
       done += Number(p.size) || 0;
       if (onProgress) onProgress({ id, title: c.title, pct: Math.round((done / all) * 100), speed: 0, got: done, total: all });
@@ -283,7 +468,21 @@ function create(config, manifest, hooks = {}) {
     return (await hasNvidia()) ? "engine-cuda" : "engine-cpu";
   }
 
-  return { isReady, missingSize, install, ensure, pickEngine, hasNvidia, parts, components, cache };
+  return {
+    isReady,
+    missingSize,
+    install,
+    ensure,
+    pickEngine,
+    hasNvidia,
+    parts,
+    components,
+    cache,
+    updates,
+    installedVersion,
+    cmpVersion,
+    versionsFile,
+  };
 }
 
 module.exports = { create, hasNvidia, cacheDir };

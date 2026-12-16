@@ -2,6 +2,7 @@
 // Порт plugins/bite-tools/univer.ts на обычный Node внутри своего окна.
 const { spawn } = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { config } = require("../config");
 
@@ -191,7 +192,133 @@ function cleanupWorkDir(days) {
 
 // ------------------------------- Excel -------------------------------
 
-async function sheet(args) {
+// ---------- куда сохранять файл ----------
+// Пользователь часто говорит место: «сохрани на рабочий стол», «в загрузки»,
+// «в папку Отчёты в документах», «в D:\Работа\письмо.docx». Разбираем это без модели.
+function homeDirOf(ctx) {
+  if (ctx && ctx.homeDir) return ctx.homeDir;
+  try {
+    return os.homedir();
+  } catch {
+    return process.env.USERPROFILE || "";
+  }
+}
+
+function knownDir(kind, ctx) {
+  const home = homeDirOf(ctx);
+  if (kind === "desktop") {
+    const d = (ctx && ctx.desktopDir) || path.join(home, "Desktop");
+    if (fs.existsSync(d)) return d;
+    const od = path.join(home, "OneDrive", "Desktop");
+    if (fs.existsSync(od)) return od;
+    return d;
+  }
+  const map = { downloads: "Downloads", documents: "Documents", music: "Music", pictures: "Pictures", videos: "Videos" };
+  return path.join(home, map[kind] || kind);
+}
+
+// самый длинный существующий кусок пути — чтобы отрезать «... создай документ»
+function existingPrefix(p) {
+  let cur = String(p).replace(/["«»]/g, "").trim();
+  while (cur.length > 2) {
+    try {
+      if (fs.existsSync(cur)) return cur;
+    } catch {}
+    const m = /[\s\\\/][^\s\\\/]*$/.exec(cur);
+    if (!m || m.index < 2) break;
+    cur = cur.slice(0, m.index).replace(/[\s\\\/]+$/, "");
+  }
+  return "";
+}
+
+function ensureDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// что названо в тексте: папка и (если назван) готовый файл
+function targetFromText(text, ctx) {
+  const s = String(text || "");
+  const low = s.toLowerCase();
+
+  // 1) полный путь вида C:\... или \\сервер\...
+  const pm = /([A-Za-z]:[\\\/][^"«»\n\r]*|\\\\[^"«»\n\r]*)/.exec(s);
+  if (pm) {
+    const raw = pm[1].trim().replace(/[.,;:]+$/, "");
+    const fm = /^(.*[\\\/])([^\\\/\s]+\.(docx|doc|pdf|xlsx|xls|csv|txt))\b/i.exec(raw);
+    if (fm) {
+      const dir = existingPrefix(fm[1]) || fm[1].replace(/[\\\/]+$/, "");
+      return { dir, file: fm[2] };
+    }
+    const hit = existingPrefix(raw);
+    if (hit) return { dir: hit };
+    const clean = raw.replace(/\s+(создай|сделай|сохрани|положи|запиши|и)\b.*$/i, "").trim();
+    return { dir: clean };
+  }
+
+  // 2) «в папку X на рабочем столе / в документах»
+  const pf = /в\s+папк[уе]\s+["«]?([^"»\n]+)/i.exec(s);
+  if (pf) {
+    const name = pf[1]
+      .replace(/\s+(на|в)\s.*$/i, "")
+      .replace(/[.,;:]+$/, "")
+      .trim();
+    let base = homeDirOf(ctx);
+    if (/рабоч[а-яё]*\s+стол|desktop/.test(low)) base = knownDir("desktop", ctx);
+    else if (/документ|documents/.test(low)) base = knownDir("documents", ctx);
+    else if (/загрузк|downloads?/.test(low)) base = knownDir("downloads", ctx);
+    if (name) return { dir: path.join(base, name) };
+    return { dir: base };
+  }
+
+  // 3) известные папки
+  if (/(на|в)\s+(мой\s+)?(рабоч[а-яё]*\s+стол|desktop)/i.test(low)) return { dir: knownDir("desktop", ctx) };
+  if (/(на|в)\s+(загрузк|downloads?)/i.test(low)) return { dir: knownDir("downloads", ctx) };
+  if (/(в|на)\s+(мои\s+|моих\s+)?документ/i.test(low)) return { dir: knownDir("documents", ctx) };
+  if (/на\s+(мой\s+)?рабочий\s+стол/i.test(low)) return { dir: knownDir("desktop", ctx) };
+
+  return null;
+}
+
+// папка из аргумента инструмента (модель может передать путь или название)
+function dirFromArg(raw, ctx) {
+  const s = String(raw || "").trim().replace(/["«»]/g, "");
+  if (!s) return "";
+  if (/^[A-Za-z]:[\\\/]|^\\\\|^[\\\/]/.test(s)) {
+    const t = targetFromText(s, ctx);
+    return (t && t.dir) || s;
+  }
+  const low = s.toLowerCase();
+  if (/рабоч[а-яё]*\s+стол|desktop/.test(low)) return knownDir("desktop", ctx);
+  if (/загрузк|downloads?/.test(low)) return knownDir("downloads", ctx);
+  if (/документ|documents/.test(low)) return knownDir("documents", ctx);
+  return path.join(homeDirOf(ctx), s);
+}
+
+// итог: {dir, file} — dir всегда есть, file может быть пустым
+function destination(args, ctx) {
+  // сначала то, что пользователь прямо назвал в сообщении — это важнее догадок модели
+  const t = targetFromText(ctx && ctx.saveText, ctx);
+  if (t && t.dir) return { dir: ensureDir(t.dir) ? t.dir : OUT_DIR, file: t.file || "" };
+
+  const raw = one(pickArg(args, ["savePath", "save_path", "saveDir", "save_dir", "savedir", "folder", "destination", "outputDir"]));
+  if (raw) {
+    const a = targetFromText(String(raw), ctx);
+    if (a && a.dir) return { dir: ensureDir(a.dir) ? a.dir : OUT_DIR, file: a.file || "" };
+    const d = dirFromArg(raw, ctx);
+    // путь из аргумента принимаем, только если это не домашняя папка целиком
+    if (d && path.resolve(d) !== path.resolve(homeDirOf(ctx))) {
+      return { dir: ensureDir(d) ? d : OUT_DIR, file: "" };
+    }
+  }
+  return { dir: OUT_DIR, file: "" };
+}
+
+async function sheet(args, ctx) {
   try {
     fs.mkdirSync(OUT_DIR, { recursive: true });
     fs.mkdirSync(WORK_DIR, { recursive: true });
@@ -265,7 +392,12 @@ return { lastRow: sheet.getLastRow(), lastColumn: sheet.getLastColumn() };
   const stamp = String(Date.now());
   const univerFile = `sheet-${stamp}.univer`;
   const scriptFile = `code-${stamp}.js`;
-  const outXlsx = path.join(OUT_DIR, `${base}.xlsx`);
+  const dest = destination(args || {}, ctx);
+  const outDir = dest.dir;
+  const fileName = dest.file
+    ? sanitize(String(dest.file).replace(/\.(xlsx|xls|csv|pdf)$/i, "")) || "таблица"
+    : base;
+  const outXlsx = path.join(outDir, `${fileName}.xlsx`);
 
   fs.writeFileSync(path.join(WORK_DIR, scriptFile), code, "utf8");
 
@@ -288,7 +420,7 @@ return { lastRow: sheet.getLastRow(), lastColumn: sheet.getLastColumn() };
 
   let pdfPath = "";
   if (args && args.pdf) {
-    const outPdf = path.join(OUT_DIR, `${base}.pdf`);
+    const outPdf = path.join(outDir, `${fileName}.pdf`);
     const rp = await univer(["print-pdf", univerFile, outPdf, "--worktree", wt.worktreeId, "--unit", unit.unitId, "--json"]);
     if (rp.code === 0) pdfPath = outPdf;
   }
@@ -341,7 +473,7 @@ function toList(v) {
 
 const ALIGN = { left: 1, center: 2, right: 3, justify: 4 };
 
-async function doc(args) {
+async function doc(args, ctx) {
   try {
     fs.mkdirSync(OUT_DIR, { recursive: true });
     fs.mkdirSync(WORK_DIR, { recursive: true });
@@ -402,7 +534,12 @@ return { paragraphs: doc.getParagraphs().length, texts: doc.getParagraphs().map(
   const stamp = String(Date.now());
   const univerFile = `doc-${stamp}.univer`;
   const scriptFile = `doc-code-${stamp}.js`;
-  const outDocx = path.join(OUT_DIR, `${base}.docx`);
+  const dest = destination(args || {}, ctx);
+  const outDir = dest.dir;
+  const fileName = dest.file
+    ? sanitize(String(dest.file).replace(/\.(docx|doc|pdf)$/i, "")) || "Документ"
+    : base;
+  const outDocx = path.join(outDir, `${fileName}.docx`);
 
   fs.writeFileSync(path.join(WORK_DIR, scriptFile), code, "utf8");
 
@@ -425,7 +562,7 @@ return { paragraphs: doc.getParagraphs().length, texts: doc.getParagraphs().map(
 
   let pdfPath = "";
   if (args && args.pdf) {
-    const outPdf = path.join(OUT_DIR, `${base}.pdf`);
+    const outPdf = path.join(outDir, `${fileName}.pdf`);
     const rp = await univer(["print-pdf", univerFile, outPdf, "--worktree", wt.worktreeId, "--unit", unit.unitId, "--json"]);
     if (rp.code === 0) pdfPath = outPdf;
   }
@@ -662,11 +799,12 @@ const TOOLS = [
         headers: { type: "array", items: { type: "string" }, description: 'Заголовки столбцов: ["Товар","Цена"]' },
         rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "Строки данных" },
         pdf: { type: "boolean", description: "Только если пользователь прямо просит PDF (обычно не нужно)" },
+        savePath: { type: "string", description: "Куда сохранить: путь к папке или «рабочий стол», «загрузки», «документы». Передавай, если пользователь назвал место" },
         formulas: { type: "boolean", description: "Разрешить формулы (значение с «=» станет формулой). По умолчанию нет" },
       },
       additionalProperties: false,
     },
-    run: (args) => sheet(args || {}),
+    run: (args, ctx) => sheet(args || {}, ctx),
   },
   {
     name: "univer_doc",
@@ -684,10 +822,11 @@ const TOOLS = [
         numbered: { type: "array", items: { type: "string" }, description: "Пункты нумерованного списка" },
         align: { type: "string", description: "left, center, right или justify (по умолчанию left)" },
         pdf: { type: "boolean", description: "Только если пользователь прямо просит PDF (обычно не нужно)" },
+        savePath: { type: "string", description: "Куда сохранить: путь к папке или «рабочий стол», «загрузки», «документы». Передавай, если пользователь назвал место" },
       },
       additionalProperties: false,
     },
-    run: (args) => doc(args || {}),
+    run: (args, ctx) => doc(args || {}, ctx),
   },
   {
     name: "univer_read",
@@ -707,4 +846,4 @@ const TOOLS = [
   },
 ];
 
-module.exports = { TOOLS, sheet, doc, read, FIX_SHEET, FIX_DOC, FIX_READ, OUT_DIR };
+module.exports = { TOOLS, sheet, doc, read, FIX_SHEET, FIX_DOC, FIX_READ, OUT_DIR, targetFromText, destination };

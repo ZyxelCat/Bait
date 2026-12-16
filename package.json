@@ -1,6 +1,6 @@
 {
   "name": "bait",
-  "version": "0.1.0",
+  "version": "0.1.16",
   "private": true,
   "description": "Bait - local AI assistant",
   "main": "launcher/main.js",

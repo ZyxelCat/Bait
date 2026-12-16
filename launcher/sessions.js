@@ -192,8 +192,22 @@ function create(file) {
     return lines.join("\n");
   }
 
+  /** Беседа простым текстом (.txt) — для экспорта без разметки. */
+  function toText(id) {
+    const s = find(id) || current();
+    const lines = [s.title || "беседа", ""];
+    const when = s.updated ? new Date(s.updated).toLocaleString("ru-RU") : "";
+    if (when) lines.push("обновлена: " + when, "");
+    for (const m of s.messages || []) {
+      if (!m || !m.content) continue;
+      if (m.role === "user") lines.push("Ты: " + m.content, "");
+      else if (m.role === "assistant" && !m.tool_calls) lines.push("Байт: " + m.content, "");
+    }
+    return lines.join("\n");
+  }
+
   load();
-  return { load, save, current, add, noteUser, setHistory, list, search, toMarkdown, history, open, startNew, remove, visible };
+  return { load, save, current, add, noteUser, setHistory, list, search, toMarkdown, toText, history, open, startNew, remove, visible };
 }
 
 module.exports = { create, titleFrom };

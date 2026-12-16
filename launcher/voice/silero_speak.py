@@ -142,8 +142,9 @@ def load_model(hint):
     return model
 
 
-def synth(model, text, out_path, speaker, gain=1.5):
-    """Синтез в WAV. Возвращает число символов или бросает исключение."""
+def synth(model, text, out_path, speaker, gain=1.5, rate=0):
+    """Синтез в WAV. rate: -10..10 — как у системного голоса (темп речи).
+    Возвращает число символов или бросает исключение."""
     import torch
 
     text = (text or "").strip()
@@ -161,18 +162,50 @@ def synth(model, text, out_path, speaker, gain=1.5):
         spk = "eugene"
 
     pieces = []
+    # \u0001 — граница новости: пауза 1.2 с; \u0002 — после номера новости: пауза 0.7 с
+    blocks = [b.strip() for b in str(text).split("\u0001") if b.strip()]
+    if not blocks:
+        blocks = [text]
     with torch.no_grad():
-        for ch in split_text(text, CHUNK):
-            try:
-                a = model.apply_tts(text=ch, speaker=spk, sample_rate=48000)
-            except Exception:
-                continue
-            if a is not None and getattr(a, "numel", lambda: 0)() > 0:
-                pieces.append(a.flatten())
+        for bi, block in enumerate(blocks):
+            if bi:
+                pieces.append(torch.zeros(int(1.2 * 48000)))
+            segs = [s.strip() for s in block.split("\u0002") if s.strip()]
+            if not segs:
+                segs = [block]
+            for si, seg in enumerate(segs):
+                if si:
+                    pieces.append(torch.zeros(int(0.7 * 48000)))
+                for ci, ch in enumerate(split_text(seg, CHUNK)):
+                    if ci:
+                        pieces.append(torch.zeros(int(0.15 * 48000)))
+                    try:
+                        a = model.apply_tts(text=ch, speaker=spk, sample_rate=48000)
+                    except Exception:
+                        continue
+                    if a is not None and getattr(a, "numel", lambda: 0)() > 0:
+                        pieces.append(a.flatten())
     if not pieces:
         raise RuntimeError("tts: все части не синтезировались")
 
     audio = torch.cat(pieces)
+
+    # скорость: системный голос меняет Rate от -10 до 10. У нейроголоса меняем темп
+    # лёгким растяжением/сжатием дорожки (тон при этом чуть сдвигается — это нормально).
+    try:
+        r = max(-10, min(10, int(rate or 0)))
+    except Exception:
+        r = 0
+    if r:
+        factor = 1.0 + 0.09 * r  # rate=10 -> в 1.9 раза быстрее, rate=-10 -> вдвое медленнее
+        if factor < 0.4:
+            factor = 0.4
+        n = int(audio.numel() / factor)
+        if n > 0:
+            audio = torch.nn.functional.interpolate(
+                audio.view(1, 1, -1), size=n, mode="linear", align_corners=False
+            ).view(-1)
+
     data_f = audio.numpy() * 32767
     peak = float(abs(data_f).max()) if data_f.size else 1.0
     eff = gain
@@ -205,7 +238,7 @@ def serve(model):
             out = str(req.get("out") or "")
             if not out:
                 raise ValueError("нет пути к wav")
-            n = synth(model, req.get("text") or "", out, req.get("speaker") or "eugene")
+            n = synth(model, req.get("text") or "", out, req.get("speaker") or "eugene", rate=req.get("rate") or 0)
             print(json.dumps({"ok": True, "out": out, "chars": n, "ms": int((time.time() - t0) * 1000)}), flush=True)
         except Exception as e:
             print(json.dumps({"ok": False, "error": str(e)[:200]}), flush=True)
@@ -219,6 +252,7 @@ def main():
     ap.add_argument("--speaker", default="eugene")
     ap.add_argument("--hub", default="")
     ap.add_argument("--gain", type=float, default=1.5)
+    ap.add_argument("--rate", type=int, default=0)
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
@@ -254,7 +288,7 @@ def main():
         return 2
 
     try:
-        n = synth(model, text, args.out, args.speaker, args.gain)
+        n = synth(model, text, args.out, args.speaker, args.gain, args.rate)
     except Exception as e:
         print("ERR: tts:", e)
         return 6

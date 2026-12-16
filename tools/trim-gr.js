@@ -1,0 +1,11 @@
+const fs = require("fs");
+const file = "C:/BaitDev/launcher/tools/recipes/data/gr-2.js";
+const drop = ["Суп с кабачками","Суп с баклажанами","Салат с кальмарами","Салат с фасолью","Салат с нутом","Салат с чечевицей","Салат из перца","Котлеты из фасоли","Котлеты из цукини","Курица с йогуртом","Свинина с орегано","Мидии с вином","Осьминог в вине","Пирог с луком","Пирог с орехами"];
+let s = fs.readFileSync(file, "utf8");
+const lines = s.split(/\r?\n/).filter((l) => !drop.some((d) => l.startsWith('["' + d + '"')));
+fs.writeFileSync(file, lines.join("\r\n"), "utf8");
+delete require.cache[require.resolve(file)];
+const a = require(file);
+const c = {};
+for (const r of a) c[r[1]] = (c[r[1]] || 0) + 1;
+console.log(a.length, JSON.stringify(c));

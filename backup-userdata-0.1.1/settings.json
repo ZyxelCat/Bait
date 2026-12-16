@@ -1,0 +1,17 @@
+{
+  "voiceOn": true,
+  "voiceName": "silero:eugene",
+  "voiceRate": 0,
+  "fontSize": 14,
+  "updateFeed": "",
+  "componentsFeed": "",
+  "updatesOn": true,
+  "theme": "forest",
+  "btnOrder": [
+    "newChat",
+    "tts",
+    "histBtn",
+    "voiceCfg",
+    "quit"
+  ]
+}

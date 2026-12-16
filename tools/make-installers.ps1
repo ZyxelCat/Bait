@@ -15,6 +15,9 @@ $modelDst = "C:\BaitDev\dist\Bait\models\qwen3-1.7b-q4km.gguf"
 if (-not (Test-Path $iscc)) { throw "no Inno Setup: $iscc" }
 if (-not (Test-Path "C:\BaitDev\dist\Bait\Bait.exe")) { throw "run tools\pack.ps1 first" }
 
+# иконка установщика — та же, что у Bait.exe
+& powershell -ExecutionPolicy Bypass -NoProfile -File "C:\BaitDev\tools\extract-icon.ps1"
+
 if (-not $FullOnly) {
   Write-Host "== base version (model downloaded from internet) =="
   & $iscc /DFlavor=base $iss | Select-Object -Last 2

@@ -1,0 +1,11 @@
+const fs = require("fs");
+const p = "C:/BaitDev/launcher/tools/recipes/data/vn.js";
+let s = fs.readFileSync(p, "utf8");
+const drop = ["Салат с рисом", "Свинина с рисом и зеленью"];
+const lines = s.split(/\r?\n/).filter((l) => !drop.some((d) => l.startsWith('["' + d + '"')));
+fs.writeFileSync(p, lines.join("\r\n"), "utf8");
+delete require.cache[require.resolve(p)];
+const a = require(p);
+const c = {};
+for (const r of a) c[r[1]] = (c[r[1]] || 0) + 1;
+console.log(a.length, JSON.stringify(c));

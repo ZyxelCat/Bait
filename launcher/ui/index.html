@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' file: https: http: blob:; img-src 'self' data: https:; connect-src 'self' file: blob: data: https: http:; worker-src 'self' blob:" />
 <title>Байт</title>
 <style>
   /* все цвета — переменные, чтобы тема менялась одной строкой в body[data-theme] */
@@ -188,10 +188,44 @@
   header h1 { font-size: 15px; margin: 0; font-weight: 600; }
   header .state { color: var(--muted); font-size: 12px; margin-left: 4px; }
   header .spacer { flex: 1; }
-  header button { background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  header button { background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: default; }
   header button:hover { color: var(--strong); border-color: var(--accent); }
   header button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
   header button.rec { color: var(--bad-text); border-color: var(--bad-border); background: var(--bad-bg); }
+  /* шестерёнка настроек: заметнее остальных кнопок */
+  #voiceCfg {
+    font-size: 18px; line-height: 1; padding: 3px 11px; color: var(--accent-text);
+    border-color: var(--accent); background: var(--accent-soft);
+  }
+  #voiceCfg:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent2); }
+  header button.drag { cursor: grab; }
+  header button.dragging { opacity: .4; }
+
+  /* вкладки бесед */
+  #tabs { display: flex; align-items: flex-end; gap: 6px; padding: 8px 18px 0; overflow-x: auto; border-bottom: 1px solid var(--border); }
+  #tabs.empty { justify-content: center; align-items: center; padding: 14px 18px; }
+  .tab {
+    display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 6px 9px 5px;
+    border: 1px solid var(--border2); border-bottom: none; border-radius: 9px 9px 0 0;
+    background: var(--bg2); color: var(--muted); font-size: 12px; cursor: default; flex: 0 0 auto;
+  }
+  .tab .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab:hover { color: var(--strong); border-color: var(--border2); }
+  .tab.on { background: var(--panel); color: var(--strong); border-color: var(--accent); }
+  .tab .x { color: var(--faint); font-size: 14px; line-height: 1; padding: 0 2px; border-radius: 4px; }
+  .tab .x:hover { color: var(--bad-text); background: var(--hover); }
+  .tab-add {
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    width: 26px; height: 26px; margin-bottom: 3px; border-radius: 8px;
+    border: 1px dashed var(--border2); color: var(--muted);
+    font-size: 17px; line-height: 1; cursor: default; user-select: none;
+  }
+  .tab-add:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  .tab-add.big {
+    width: auto; height: auto; margin: 0; padding: 0 22px; border: none;
+    font-size: 40px; font-weight: 800; color: var(--strong);
+  }
+  .tab-add.big:hover { color: var(--accent-text); background: transparent; }
 
   #voicePanel {
     display: none; position: fixed; top: 52px; right: 18px; z-index: 20; width: 320px;
@@ -206,7 +240,7 @@
     width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--border2);
     border-radius: 7px; padding: 7px 8px; font: inherit; font-size: 13px;
   }
-  #themeSel { cursor: pointer; }
+  #themeSel { cursor: default; }
   #feedInput {
     width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--border2);
     border-radius: 7px; padding: 7px 8px; font: inherit; font-size: 12px;
@@ -222,11 +256,200 @@
   #voicePanel .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
   #voicePanel button {
     background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
-    padding: 6px 10px; font-size: 12px; cursor: pointer;
+    padding: 6px 10px; font-size: 12px; cursor: default;
   }
   #voicePanel button:hover { color: var(--strong); border-color: var(--accent); }
   #voicePanel .note { color: var(--dim); font-size: 11px; margin-top: 10px; }
   #voicePanel .sep { border-top: 1px solid var(--border); margin: 14px 0 4px; }
+
+  #radioPanel {
+    display: none; position: fixed; top: 52px; right: 18px; z-index: 22; width: 340px;
+    max-height: 80vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border2); border-radius: 12px; padding: 14px;
+    box-shadow: 0 10px 30px var(--shadow); color: var(--text);
+  }
+  #radioPanel.on { display: block; }
+  #radioPanel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--strong); }
+  #radioNow { font-size: 13px; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #radioSub { font-size: 11px; color: var(--dim); margin: 2px 0 10px; }
+  #radioControls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #radioPanel button {
+    background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
+    padding: 6px 10px; font-size: 12px; cursor: default;
+  }
+  #radioPanel button:hover { color: var(--strong); border-color: var(--accent); }
+  #radioControls button { min-width: 42px; font-size: 14px; }
+  #radioControls #radioPlay.on, #radioPanel button.on { border-color: var(--accent); color: var(--accent-text); }
+  #radioControls #radioRec {
+    width: 34px; height: 34px; min-width: 34px; padding: 0; border-radius: 50%;
+    font-size: 16px; font-weight: 700; letter-spacing: 0; text-align: center;
+    color: #fff; background: #c0272d; border: 1px solid #c0272d; cursor: default;
+    line-height: 1;
+  }
+  #radioControls #radioRec:hover { color: #fff; background: #d8353b; border-color: #d8353b; }
+  .msg.bot .actions button.radio-rec-act {
+    width: 34px !important; height: 34px !important; min-width: 34px !important; padding: 0 !important;
+    border-radius: 50% !important; font-size: 18px !important; font-weight: 700; line-height: 1;
+    color: #fff !important; background: #c0272d !important; border: 1px solid #c0272d !important;
+  }
+  .msg.bot .actions button.radio-rec-act:hover { color: #fff !important; background: #d8353b !important; border-color: #d8353b !important; }
+  .msg.bot .actions button.radio-rec-act.on { background: #e23b42 !important; border-color: #e23b42 !important; }
+  #radioControls #radioRec.on { background: #e23b42; border-color: #e23b42; animation: recPulse 1s infinite; }
+  #radioRecTime { font-size: 11px; color: #ff6b6b; font-variant-numeric: tabular-nums; min-width: 52px; }
+  @keyframes recPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(226,59,66,.6); } 50% { box-shadow: 0 0 0 6px rgba(226,59,66,0); } }
+  #radioVolRow { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  #radioVolRow span { font-size: 11px; color: var(--muted); }
+  #radioVol { flex: 1; accent-color: var(--accent); }
+  #radioVolVal { width: 34px; text-align: right; font-size: 11.5px; color: var(--muted); }
+  #radioPanel label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); margin: 12px 0 0; cursor: default; }
+  #radioPanel label.chk input { width: auto; margin: 0; }
+  #radioGenres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #radioList { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  #radioList button { display: block; width: 100%; text-align: left; }
+  #radioPanel .sep { border-top: 1px solid var(--border); margin: 14px 0 4px; }
+#radioCustomBox { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+#radioCustomTitle { font-size: 11px; color: var(--muted); margin-bottom: 6px; line-height: 1.35; }
+#radioCustomBox input, #radioCustomBox select {
+  width: 100%; box-sizing: border-box; background: var(--field); color: var(--strong);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 11.5px; font-family: inherit; outline: none;
+}
+#radioCustomBox input:focus, #radioCustomBox select:focus { border-color: var(--accent); }
+#radioCustomRow, #radioCustomFormRow { display: flex; gap: 6px; margin-top: 6px; }
+#radioCustomRow button, #radioCustomFormRow button { flex: 1; }
+#radioCustomFormRow select { flex: 1; }
+#radioCustomList { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+#radioCustomList .myRow { display: flex; gap: 6px; align-items: center; }
+#radioCustomList .myRow button.myPlay { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#radioCustomList .myRow button.myDel { flex: none; width: 26px; padding: 4px 0; }
+#radioCustomBox .myHint { font-size: 10.5px; color: var(--dim); margin: 4px 0 5px; }
+
+  #musicPanel {
+    display: none; position: fixed; top: 52px; right: 18px; z-index: 25; width: 360px;
+    max-height: 82vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border2); border-radius: 12px; padding: 14px;
+    box-shadow: 0 10px 30px var(--shadow); color: var(--text);
+  }
+  #musicPanel.on { display: block; }
+  #musicPanel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--strong); }
+  #musicTabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  #musicTabs button { flex: 1; background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px; padding: 6px 8px; font-size: 12px; cursor: default; }
+  #musicTabs button:hover { color: var(--strong); border-color: var(--accent); }
+  #musicTabs button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #musicNow { font-size: 13px; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #musicSub { font-size: 11px; color: var(--dim); margin: 2px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #musicSeekRow { margin: 0 0 8px; }
+  #musicSeek { width: 100%; height: 4px; accent-color: var(--accent); cursor: default; }
+  #musicTimeRow {
+    display: flex; justify-content: space-between; gap: 8px; margin-top: 2px;
+    font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums;
+  }
+  #musicControls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #musicPanel button {
+    background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
+    padding: 6px 10px; font-size: 12px; cursor: default;
+  }
+  #musicPanel button:hover { color: var(--strong); border-color: var(--accent); }
+  #musicPanel button:disabled { opacity: .4; }
+  #musicPanel button:disabled:hover { color: var(--muted); border-color: var(--border2); }
+  #musicControls button { min-width: 42px; font-size: 14px; }
+  #musicControls #musicPlay.on { border-color: var(--accent); color: var(--accent-text); }
+  #musicControls #musicRec {
+    width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%;
+    font-size: 16px; font-weight: 700; letter-spacing: 0; text-align: center;
+    color: #fff; background: #c0272d; border: 1px solid #c0272d; line-height: 1;
+  }
+  #musicControls #musicRec:hover { color: #fff; background: #d8353b; border-color: #d8353b; }
+  #musicControls #musicRec.on { background: #e23b42; border-color: #e23b42; }
+  #musicRecTime { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 52px; }
+  #musicVolRow { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  #musicVolRow span { font-size: 11px; color: var(--muted); }
+  #musicVol { flex: 1; accent-color: var(--accent); }
+  #musicVolVal { width: 34px; text-align: right; font-size: 11.5px; color: var(--muted); }
+  #musicSearch, #musicLocalSearch {
+    width: 100%; box-sizing: border-box; background: var(--field); color: var(--text);
+    border: 1px solid var(--border2); border-radius: 7px; padding: 7px 8px; font: inherit;
+    font-size: 12.5px; margin-top: 12px;
+  }
+  #musicSearch:focus, #musicLocalSearch:focus { outline: none; border-color: var(--accent); }
+  #musicFindBtn, #musicLocalFind { margin-top: 6px; width: 100%; }
+  #musicNote { color: var(--dim); font-size: 10.5px; margin-top: 8px; }
+  #musicList, #musicLocalList { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  #musicList button, #musicLocalList button { display: block; width: 100%; text-align: left; }
+  #musicList button.on, #musicLocalList button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #musicList .tr-artist, #musicLocalList .tr-artist { color: var(--dim); font-size: 10.5px; margin-left: 4px; }
+  #musicLocalBox .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  #musicLocalBox .row button { flex: 1; }
+  #musicDirInfo { color: var(--dim); font-size: 10.5px; margin-top: 8px; word-break: break-all; }
+  #musicPanel .note { color: var(--dim); font-size: 10.5px; margin-top: 8px; line-height: 1.35; }
+
+  /* ---------- эквалайзер (как в winamp/aimp) ---------- */
+  .eqBox { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .eqHead { display: flex; align-items: center; gap: 6px; }
+  .eqHead .eqTitle { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .eqHead select {
+    flex: 1; min-width: 0; background: var(--field); color: var(--text);
+    border: 1px solid var(--border2); border-radius: 7px; padding: 5px 6px; font-size: 11.5px;
+  }
+  .eqHead select:focus { outline: none; border-color: var(--accent); }
+  .eqHead button { padding: 5px 8px; font-size: 11.5px; }
+  .eqHead button.on, .eqHead button:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  .eqBands { display: none; margin-top: 8px; gap: 2px; justify-content: space-between; }
+  .eqBands.on { display: flex; }
+  .eqBands.dim input[type=range] { opacity: .45; }
+  .eqBand { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+  .eqBand input[type=range] {
+    writing-mode: vertical-lr; direction: rtl;
+    width: 18px; height: 76px; margin: 0; accent-color: var(--accent); cursor: default;
+  }
+  .eqBand .eqHz { font-size: 8.5px; color: var(--dim); }
+  .eqBand .eqVal { font-size: 9px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .eqNote { color: var(--dim); font-size: 10px; margin-top: 6px; line-height: 1.35; }
+
+  /* ---------- плейлисты в своей папке ---------- */
+  #plHead { display: flex; gap: 6px; margin-top: 12px; align-items: center; }
+  #plSelect {
+    flex: 1; min-width: 0; background: var(--field); color: var(--text);
+    border: 1px solid var(--border2); border-radius: 7px; padding: 6px; font-size: 12px;
+  }
+  #plSelect:focus { outline: none; border-color: var(--accent); }
+  #plHead button { padding: 5px 8px; }
+  #plRow { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  #plRow button { flex: 1 1 44%; font-size: 11.5px; }
+  #plRow button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #plInfo { color: var(--dim); font-size: 10.5px; margin-top: 6px; }
+  #musicLocalList { max-height: 250px; overflow: auto; padding-right: 2px; }
+  #musicLocalList button { display: flex; align-items: center; gap: 6px; }
+  #musicLocalList .tr-num { color: var(--dim); font-size: 10px; min-width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+  #musicLocalList .tr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  #musicLocalList .tr-artist { margin-left: 0; color: var(--dim); font-size: 10.5px; }
+
+  #foodPanel {
+    display: none; position: fixed; top: 52px; right: 18px; z-index: 23; width: 300px;
+    max-height: 80vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border2); border-radius: 12px; padding: 14px;
+    box-shadow: 0 10px 30px var(--shadow); color: var(--text);
+  }
+  #foodPanel.on { display: block; }
+  #foodPanel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--strong); }
+  #foodPanel button {
+    background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
+    padding: 6px 10px; font-size: 12px; cursor: default; text-align: left;
+  }
+  #foodPanel button:hover { color: var(--strong); border-color: var(--accent); }
+  #foodPanel button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #foodCuisines { display: flex; flex-direction: column; gap: 5px; }
+  #foodCuisines button { width: 100%; }
+  #foodCatsWrap {
+    position: fixed; top: 52px; right: 326px; width: 260px; margin: 0; z-index: 24;
+    max-width: calc(100vw - 344px); max-height: 80vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border2); border-radius: 12px; padding: 12px;
+    box-shadow: 0 10px 30px var(--shadow); color: var(--text);
+  }
+  #foodPanel:not(.on) #foodCatsWrap { display: none !important; }
+  #foodCatsHead { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+  #foodCats { display: flex; flex-wrap: wrap; gap: 6px; }
+  #foodCats button { width: 100%; }
+  #foodPanel .sep { border-top: 1px solid var(--border); margin: 12px 0 10px; }
 
   #histPanel {
     display: none; position: fixed; top: 52px; right: 18px; z-index: 21; width: 340px;
@@ -246,21 +469,41 @@
   #histList .main { flex: 1; min-width: 0; }
   #histList .item {
     display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 8px;
-    border: 1px solid transparent; cursor: pointer;
+    border: 1px solid transparent; cursor: default;
   }
   #histList .item:hover { background: var(--hover); border-color: var(--border2); }
   #histList .item.cur { background: var(--accent-soft); border-color: var(--accent); }
   #histList .ttl { flex: 1; font-size: 12.5px; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #histList .when { font-size: 10.5px; color: var(--dim); }
-  #histList .del { background: none; border: 0; color: var(--faint); cursor: pointer; font-size: 14px; }
+  #histList .del { background: none; border: 0; color: var(--faint); cursor: default; font-size: 14px; }
   #histList .del:hover { color: var(--bad-text); }
   #histList .empty { color: var(--dim); font-size: 12px; padding: 6px 2px; }
   #histPanel .row { display: flex; gap: 8px; margin-top: 12px; }
   #histPanel button {
     background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
-    padding: 6px 10px; font-size: 12px; cursor: pointer;
+    padding: 6px 10px; font-size: 12px; cursor: default;
   }
   #histPanel button:hover { color: var(--strong); border-color: var(--accent); }
+
+  /* окно обновлений */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal.on { display: flex; }
+  .modal-box { background: var(--bg2); border: 1px solid var(--border2); border-radius: 12px; padding: 18px 20px; width: min(540px, 92vw); box-shadow: 0 18px 60px rgba(0,0,0,.5); }
+  .modal-box h3 { margin: 0 0 4px; font-size: 15px; color: var(--strong); }
+  .modal-box .sub { color: var(--dim); font-size: 11.5px; margin-bottom: 12px; }
+  .upd-item { border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; margin-bottom: 8px; }
+  .upd-item .t { font-size: 12.5px; color: var(--strong); }
+  .upd-item .v { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .upd-item .v b { color: var(--accent-text); font-weight: 600; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .modal-actions button { background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px; padding: 6px 12px; cursor: default; font-size: 12px; }
+  .modal-actions button:hover { color: var(--strong); border-color: var(--accent); }
+  .modal-actions button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .upd-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .upd-track > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .upd-line { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  #voicePanel label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); margin: 10px 0 0; cursor: default; }
+  #voicePanel label.chk input { width: auto; margin: 0; }
 
   #progress { display: none; padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--bg2); }
   #progress.on { display: block; }
@@ -302,38 +545,135 @@
   .msg.bot pre.code .c { color: var(--syn-c); font-style: italic; }
   .msg.bot pre.code .n { color: var(--syn-n); }
   .msg.bot a { color: var(--link); }
+  .msg.bot a[data-recipe] { cursor: pointer; text-decoration: underline dotted; }
   .msg.bot table { border-collapse: collapse; margin: 8px 0; font-size: 12.5px; max-width: 100%; }
   .msg.bot th, .msg.bot td { border: 1px solid var(--border2); padding: 5px 9px; text-align: left; vertical-align: top; }
   .msg.bot th { background: var(--hover); font-weight: 600; }
   .msg.bot .speak {
     display: block; margin: 8px 0 0; background: transparent; border: 1px solid var(--border2); color: var(--muted);
-    border-radius: 7px; padding: 3px 8px; font-size: 11px; cursor: pointer;
+    border-radius: 7px; padding: 3px 8px; font-size: 11px; cursor: default;
   }
   .msg.bot .speak:hover { color: var(--strong); border-color: var(--accent); }
   .msg.bot .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .msg.bot .actions button {
     background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
-    padding: 3px 8px; font-size: 11px; cursor: pointer;
+    padding: 3px 8px; font-size: 11px; cursor: default;
   }
   .msg.bot .actions button:hover { color: var(--strong); border-color: var(--accent); }
   .msg.bot .actions button.done { color: var(--ok-text); border-color: var(--ok); }
+  .msg.bot .actions .radio-now {
+    display: inline-flex; align-items: center; gap: 4px; align-self: center;
+    font-size: 11.5px; color: var(--strong); font-weight: 700; padding: 2px 2px 2px 4px;
+    max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .msg.bot .actions .radio-now::before { content: "♪"; font-weight: 400; color: var(--accent-text); }
   .tool { align-self: flex-start; font-size: 12px; color: var(--muted); border-left: 2px solid var(--accent-dark); padding: 1px 0 1px 8px; max-width: 780px; }
   .tool b { color: var(--accent-text); font-weight: 600; }
   .tool .res { color: var(--dim); }
   .hint { color: var(--dim); font-size: 13px; text-align: center; margin: 40px 10px; }
 
-  footer { display: flex; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+  /* меню по правой кнопке: копировать ровно выделенный кусок текста */
+  #ctxmenu {
+    display: none; position: fixed; z-index: 200; min-width: 200px; padding: 5px;
+    background: var(--panel); border: 1px solid var(--border2); border-radius: 9px;
+    box-shadow: 0 10px 30px var(--shadow);
+  }
+  #ctxmenu button {
+    display: block; width: 100%; text-align: left; background: none; border: 0;
+    color: var(--text); font: inherit; font-size: 12.5px; padding: 7px 10px; border-radius: 6px; cursor: default;
+  }
+  #ctxmenu button:hover:not(:disabled) { background: var(--hover); color: var(--strong); }
+  #ctxmenu button:disabled { color: var(--faint); cursor: default; }
+  #ctxSep { height: 1px; margin: 4px 6px; background: var(--border2); }
+  #toast {
+    display: none; position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    z-index: 210; padding: 7px 14px; border-radius: 8px; font-size: 12.5px;
+    max-width: 92%; text-align: center; line-height: 1.35;
+    background: var(--bg2); color: var(--strong); border: 1px solid var(--accent);
+    box-shadow: 0 8px 24px var(--shadow);
+  }
+  #toast.on { display: block; }
+
+  footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+  #miniPlayer { flex: 1 0 100%; order: -1; display: none; }
+  #miniPlayer.on { display: block; }
+  #miniBox {
+    width: 330px; max-width: 100%; padding: 9px 11px 10px;
+    border: 1px solid var(--border2); border-radius: 12px; background: rgba(255, 255, 255, .03);
+  }
+  #miniNow {
+    font-size: 12.5px; color: var(--strong);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #miniSub {
+    font-size: 10.5px; color: var(--dim); margin: 1px 0 8px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #miniSeek { width: 100%; height: 4px; accent-color: var(--accent); cursor: default; }
+  #miniTimeRow {
+    display: flex; justify-content: space-between; gap: 8px; margin: 2px 0 8px;
+    font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums;
+  }
+  #miniControls { display: flex; gap: 6px; align-items: center; }
+  #miniControls button {
+    background: transparent; border: 1px solid var(--border2); color: var(--muted);
+    border-radius: 7px; padding: 5px 9px; font-size: 13px; min-width: 36px; cursor: default;
+  }
+  #miniControls button:hover { color: var(--strong); border-color: var(--accent); }
+  #miniControls #miniPlay.on { border-color: var(--accent); color: var(--accent-text); }
+  #miniControls #miniRec {
+    width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%;
+    font-size: 15px; font-weight: 700; line-height: 1;
+    color: #fff; background: #c0272d; border: 1px solid #c0272d;
+  }
+  #miniControls #miniRec:hover { color: #fff; background: #d8353b; border-color: #d8353b; }
+  #miniVolRow { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
+  #miniVolRow > span { font-size: 10.5px; color: var(--muted); }
+  #miniVolRow button {
+    background: transparent; border: 1px solid var(--border2); color: var(--muted);
+    border-radius: 7px; padding: 2px 7px; font-size: 12px; cursor: default;
+  }
+  #miniVolRow button:hover { color: var(--strong); border-color: var(--accent); }
+  #miniVol { flex: 1; accent-color: var(--accent); min-width: 40px; }
+  #miniVolVal { width: 26px; text-align: right; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   #input {
     flex: 1; resize: none; min-height: 44px; max-height: 160px; padding: 10px 12px;
     background: var(--panel); color: var(--text); border: 1px solid var(--border2); border-radius: 10px; font: inherit; outline: none;
   }
   #input:focus { border-color: var(--accent); }
-  #send { background: var(--accent-dark); border: 1px solid var(--accent); color: var(--on-accent); padding: 11px 18px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+  #send { background: var(--accent-dark); border: 1px solid var(--accent); color: var(--on-accent); padding: 11px 18px; border-radius: 10px; cursor: default; font-size: 14px; }
   #send:hover { background: var(--accent); }
   #send:disabled { background: var(--border); border-color: var(--border2); color: var(--dim); cursor: default; }
-  #stop { display: none; background: var(--bad-bg); border: 1px solid var(--bad-border); color: var(--bad-text); padding: 11px 16px; border-radius: 10px; cursor: pointer; }
-  #mic { background: var(--panel); border: 1px solid var(--border2); color: var(--muted); padding: 11px 14px; border-radius: 10px; cursor: pointer; }
-  #mic:hover { color: var(--strong); }
+  #stop { display: none; background: var(--bad-bg); border: 1px solid var(--bad-border); color: var(--bad-text); padding: 11px 16px; border-radius: 10px; cursor: default; }
+  #mic { background: var(--panel); border: 1px solid var(--border2); color: var(--muted); padding: 0 14px; height: 44px; box-sizing: border-box; border-radius: 10px; cursor: default; }
+  #mic:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #attach {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; box-sizing: border-box; padding: 0;
+    background: var(--panel); border: 1px solid var(--border2); color: var(--strong);
+    border-radius: 10px; cursor: default;
+  }
+  #attach svg { width: 20px; height: 20px; flex: none; stroke-width: 2.2; }
+  #attach:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #attach.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #attach.drag, #mic.drag { cursor: grab; }
+  #attach.dragging, #mic.dragging { opacity: .4; }
+  #attachBar { flex: 1 0 100%; order: -2; display: none; flex-wrap: wrap; gap: 6px; }
+  #attachBar.on { display: flex; }
+  .attach-chip {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+    padding: 4px 8px; border: 1px solid var(--border2); border-radius: 8px;
+    background: rgba(255, 255, 255, .03); font-size: 12px; color: var(--strong);
+  }
+  .attach-chip span.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  .attach-chip button {
+    background: transparent; border: none; color: var(--muted); cursor: default; font-size: 13px; padding: 0 2px; line-height: 1;
+  }
+  .attach-chip button:hover { color: var(--bad-text); }
+  .msg.bot .actions button.file-act {
+    border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft);
+  }
+  .user-attach { margin-top: 6px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body data-theme="night">
@@ -342,12 +682,16 @@
     <h1>Байт</h1>
     <span class="state" id="state">запускаюсь</span>
     <span class="spacer"></span>
+    <button id="cuisineBtn" title="блюда по кухням: первые, вторые, десерты, напитки">Кухня</button>
+    <button id="radioBtn" title="радио: включить, станции, громкость">Радио</button>
+    <button id="musicBtn" title="музыка: свободные треки и своя папка">Музыка</button>
     <button id="tts" title="читать ответы вслух">Озвучка</button>
     <button id="voiceCfg" title="настройки: голос, тема, обновления">⚙</button>
-    <button id="newChat">Новый чат</button>
     <button id="histBtn" title="прежние беседы">История</button>
     <button id="quit">Выход</button>
   </header>
+
+  <div id="tabs"></div>
 
   <div id="voicePanel">
     <h3>Настройки</h3>
@@ -366,15 +710,19 @@
       <button id="fontReset" type="button">обычный</button>
     </div>
     <div class="row">
-      <button id="voiceTest" type="button">Проверить</button>
-      <button id="voiceClose" type="button">Закрыть</button>
+      <button id="voiceTest" type="button">Проверить голос</button>
     </div>
     <div class="note" id="voiceNote">Так Байт читает ответы вслух.</div>
 
     <div class="sep"></div>
+    <label class="chk"><input id="autostartOn" type="checkbox" /> Запускать Байт при включении компьютера (свёрнутым в трей)</label>
+    <div class="note">Тогда будильники и напоминания работают сразу после включения компьютера.</div>
+
+    <div class="sep"></div>
     <label>Версия: <span id="appVer">—</span></label>
-    <label for="feedInput">Источник обновлений (update.json)</label>
-    <input id="feedInput" type="text" placeholder="https://…/update.json" />
+    <label for="feedInput">Источник обновлений программы (update.json)</label>
+    <input id="feedInput" type="text" placeholder="пусто — GitHub ZyxelCat/Bait" />
+    <label class="chk"><input id="updatesOn" type="checkbox" checked /> Проверять обновления при запуске</label>
     <div class="row">
       <button id="updateCheck" type="button">Проверить обновления</button>
       <button id="updateDownload" type="button" style="display:none">Скачать</button>
@@ -384,6 +732,131 @@
     <div class="sep"></div>
     <div class="row">
       <button id="openLogBtn" type="button" title="папка с журналами работы">Открыть логи</button>
+    </div>
+  </div>
+
+  <div id="foodPanel">
+    <h3>Кухни</h3>
+    <div id="foodCuisines"></div>
+    <div id="foodCatsWrap" style="display:none">
+      <div class="sep"></div>
+      <div id="foodCatsHead"></div>
+      <div id="foodCats"></div>
+    </div>
+  </div>
+
+  <div id="radioPanel">
+    <h3>Радио</h3>
+    <div id="radioNow">станция не выбрана</div>
+    <div id="radioSub">включи и слушай</div>
+    <div id="radioControls">
+      <button id="radioPrev" type="button" title="предыдущая станция">⏮</button>
+      <button id="radioPlay" type="button" title="играть / пауза">▶</button>
+      <button id="radioStop" type="button" title="остановить">■</button>
+      <button id="radioNext" type="button" title="следующая станция">⏭</button>
+      <button id="radioRec" type="button" title="запись эфира на рабочий стол">●</button>
+      <span id="radioRecTime"></span>
+    </div>
+    <button id="radioAllBtn" type="button" style="margin-top:8px;width:100%" title="показать все радиостанции">Все радиостанции</button>
+    <div id="radioVolRow">
+      <span>громкость</span>
+      <button id="radioVolDown" type="button" title="тише">−</button>
+      <input type="range" id="radioVol" min="0" max="100" step="1" value="80" />
+      <button id="radioVolUp" type="button" title="громче">+</button>
+      <span id="radioVolVal">80</span>
+    </div>
+    <label class="chk"><input id="radioStyleChk" type="checkbox" /> Выбрать станцию по стилю</label>
+    <div class="eqBox" id="radioEq"></div>
+    <div id="radioStyles" style="display:none">
+      <div id="radioGenres"></div>
+      <div id="radioList"></div>
+    </div>
+    <div id="radioCustomBox">
+      <div id="radioCustomTitle">Своё радио — вставь адрес потока (.m3u8 или .mp3)</div>
+      <input id="radioCustomUrl" type="text" placeholder="https://example.com/stream.m3u8" spellcheck="false" autocomplete="off" />
+      <div id="radioCustomRow">
+        <button id="radioCustomPlay" type="button">Слушать</button>
+        <button id="radioCustomSaveBtn" type="button">Сохранить в радио</button>
+      </div>
+      <div id="radioCustomForm" style="display:none">
+        <div class="myHint">Название и раздел, где станция будет показываться:</div>
+        <input id="radioCustomName" type="text" placeholder="Название станции" spellcheck="false" autocomplete="off" />
+        <div id="radioCustomFormRow">
+          <select id="radioCustomGenre"></select>
+          <button id="radioCustomOk" type="button">Добавить</button>
+          <button id="radioCustomCancel" type="button">Отмена</button>
+        </div>
+      </div>
+      <div id="radioCustomList"></div>
+    </div>
+  </div>
+
+  <div id="musicPanel">
+    <h3>Музыка</h3>
+    <div id="musicTabs">
+      <button id="musicTabFree" type="button" class="on">Свободная музыка</button>
+      <button id="musicTabLocal" type="button">Моя папка</button>
+    </div>
+
+    <div id="musicNow">трек не выбран</div>
+    <div id="musicSub">выбери трек или свою папку</div>
+    <div id="musicSeekRow">
+      <input type="range" id="musicSeek" min="0" max="1000" step="1" value="0" title="перемотка" />
+      <div id="musicTimeRow">
+        <span id="musicTime">0:00 / 0:00</span>
+        <span id="musicLeft"></span>
+      </div>
+    </div>
+    <div id="musicControls">
+      <button id="musicPrev" type="button" title="предыдущий трек">⏮</button>
+      <button id="musicPlay" type="button" title="играть / пауза">▶</button>
+      <button id="musicStop" type="button" title="остановить">■</button>
+      <button id="musicNext" type="button" title="следующий трек">⏭</button>
+      <button id="musicRec" type="button" title="сохранить трек на рабочий стол">●</button>
+      <span id="musicRecTime"></span>
+    </div>
+    <div id="musicVolRow">
+      <span>громкость</span>
+      <button id="musicVolDown" type="button" title="тише">−</button>
+      <input type="range" id="musicVol" min="0" max="100" step="1" value="80" />
+      <button id="musicVolUp" type="button" title="громче">+</button>
+      <span id="musicVolVal">80</span>
+    </div>
+
+    <div class="eqBox" id="musicEq"></div>
+
+    <div id="musicFreeBox">
+      <input id="musicSearch" type="search" placeholder="исполнитель или название песни…" />
+      <button id="musicFindBtn" type="button">Найти</button>
+      <div id="musicNote">Только свободная музыка: открытый архив, а Audius — если сеть его пускает.</div>
+      <div id="musicList"></div>
+    </div>
+
+    <div id="musicLocalBox" style="display:none">
+      <div class="row">
+        <button id="musicDirBtn" type="button">Выбрать папку</button>
+        <button id="musicRescan" type="button">Обновить список</button>
+      </div>
+      <div id="musicDirInfo">папка не выбрана</div>
+      <div class="note">Байт только читает файлы с твоего диска: ничего не скачивает и не передаёт. За содержимое папки отвечаешь ты — используй только свои записи и музыку, которая свободна для прослушивания.</div>
+
+      <div id="plHead">
+        <select id="plSelect" title="плейлист"></select>
+        <button id="plNew" type="button" title="новый плейлист">＋</button>
+        <button id="plRen" type="button" title="переименовать плейлист">✎</button>
+        <button id="plDel" type="button" title="удалить плейлист">✕</button>
+      </div>
+      <div id="plRow">
+        <button id="plAdd" type="button" title="добавить текущий трек в плейлист">＋ трек</button>
+        <button id="plDrop" type="button" title="убрать текущий трек из плейлиста">− трек</button>
+        <button id="plShuffle" type="button" title="играть вперемешку">перемешать</button>
+        <button id="plRepeat" type="button" title="повторять текущий трек">повтор</button>
+      </div>
+      <div id="plInfo">все песни папки</div>
+
+      <input id="musicLocalSearch" type="search" placeholder="поиск по своей папке…" />
+      <button id="musicLocalFind" type="button">Найти</button>
+      <div id="musicLocalList"></div>
     </div>
   </div>
 
@@ -408,16 +881,69 @@
   </div>
 
   <div id="chat">
-    <div class="hint" id="hint">Спроси что-нибудь. Я работаю на твоём компьютере: время, курсы, новости, поиск по памяти.</div>
+    <div class="hint" id="hint">Спроси что-нибудь. Прикрепи файл кнопкой 📎 — Word, Excel или PDF — и напиши, что с ним сделать: заменить текст, удалить фразу, поправить формулу, убрать страницы.</div>
   </div>
 
   <footer>
+    <div id="miniPlayer">
+      <div id="miniBox">
+        <div id="miniNow">трек</div>
+        <div id="miniSub">открытый архив</div>
+        <input type="range" id="miniSeek" min="0" max="1000" step="1" value="0" title="перемотка" />
+        <div id="miniTimeRow"><span id="miniTime">0:00 / 0:00</span><span id="miniLeft"></span></div>
+        <div id="miniControls">
+          <button id="miniPrev" type="button" title="предыдущий трек">⏮</button>
+          <button id="miniPlay" type="button" title="играть / пауза">▶</button>
+          <button id="miniStop" type="button" title="остановить">■</button>
+          <button id="miniNext" type="button" title="следующий трек">⏭</button>
+          <button id="miniRec" type="button" title="сохранить трек на рабочий стол">●</button>
+        </div>
+        <div id="miniVolRow">
+          <span>громкость</span>
+          <button id="miniVolDown" type="button" title="тише">−</button>
+          <input type="range" id="miniVol" min="0" max="100" step="1" value="80" />
+          <button id="miniVolUp" type="button" title="громче">+</button>
+          <span id="miniVolVal">80</span>
+        </div>
+      </div>
+    </div>
+    <div id="attachBar"></div>
+    <button id="attach" title="прикрепить файл: Word, Excel, PDF" aria-label="прикрепить файл">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+    </button>
     <button id="mic" title="голосовой ввод: нажми и говори (Vosk)">Голос</button>
-    <textarea id="input" placeholder="Напиши сообщение…  (Enter — отправить, Shift+Enter — новая строка)"></textarea>
+    <textarea id="input" placeholder="Напиши сообщение…  📎 - прикрепить Word, Excel или PDF.  (Enter - отправить, Shift+Enter - новая строка)"></textarea>
     <button id="stop">Стоп</button>
     <button id="send">Отправить</button>
   </footer>
 
+  <div id="updModal" class="modal">
+    <div class="modal-box">
+      <h3 id="updTitle">Есть обновления</h3>
+      <div class="sub" id="updSub">Установлено сейчас и что доступно.</div>
+      <div id="updList"></div>
+      <div id="updProgressWrap" style="display:none">
+        <div class="upd-line"><span id="updPText">обновляю…</span><span id="updPPct"></span></div>
+        <div class="upd-track"><div id="updPBar"></div></div>
+      </div>
+      <div class="modal-actions">
+        <button id="updLater" type="button">Позже</button>
+        <button id="updApply" type="button" class="primary">Обновить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ctxmenu" role="menu">
+    <button type="button" id="ctxCut" role="menuitem">Вырезать</button>
+    <button type="button" id="ctxCopySel" role="menuitem">Копировать</button>
+    <button type="button" id="ctxPaste" role="menuitem">Вставить</button>
+    <button type="button" id="ctxSelectAll" role="menuitem">Выделить всё</button>
+    <div id="ctxSep"></div>
+    <button type="button" id="ctxCopyAll" role="menuitem">Копировать всё сообщение</button>
+  </div>
+  <div id="toast"></div>
+
+  <script src="../vendor/hls.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

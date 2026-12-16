@@ -1,5 +1,21 @@
 {
   "voiceOn": true,
   "voiceName": "silero:eugene",
-  "voiceRate": 4
+  "voiceRate": 4,
+  "fontSize": 14,
+  "updateFeed": "",
+  "componentsFeed": "",
+  "updatesOn": true,
+  "theme": "night",
+  "btnOrder": [
+    "tts",
+    "voiceCfg",
+    "newChat",
+    "histBtn",
+    "quit"
+  ],
+  "radioStation": "jazzradio",
+  "radioVolume": 0.95,
+  "musicSource": "local",
+  "musicVolume": 0.8
 }
