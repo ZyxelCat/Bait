@@ -10,16 +10,16 @@
 #endif
 
 #define AppName "Байт"
-#define AppVersion "0.1.16"
+#define AppVersion "0.1.17"
 #define SourceDir "C:\BaitDev\dist\Bait"
 
 #if Flavor == "full"
-#define OutName "Bait-Full-Offline-Setup-0.1.16"
+#define OutName "Bait-Full-Offline-Setup-0.1.17"
 #define FlavorTitle "полная офлайн-версия"
 #define ModelIncluded 1
 #define NeedDiskMb 6
 #else
-#define OutName "Bait-Base-Internet-Setup-0.1.16"
+#define OutName "Bait-Base-Internet-Setup-0.1.17"
 #define FlavorTitle "базовая версия, остальное скачивается из интернета"
 #define ModelIncluded 0
 #define NeedDiskMb 5
@@ -31,7 +31,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion} — {#FlavorTitle}
 AppPublisher=zyxcat
-VersionInfoVersion=0.1.16
+VersionInfoVersion=0.1.17
 VersionInfoDescription={#AppName} {#AppVersion} — {#FlavorTitle}
 SetupIconFile=C:\BaitDev\installer\bait.ico
 DefaultDirName={localappdata}\Bait
