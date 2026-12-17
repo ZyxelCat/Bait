@@ -21,6 +21,82 @@ app/proxy.mjs  ──127.0.0.1:11436──▶  Ollama / llama.cpp  ──127.0.0
   - `llamacpp` → `/v1/chat/completions` llama-server (`--jinja`, tool-calling сам, сообщения не пересобираются).
 - **Модель** — локальная (1.7b), вызовы инструментов реально происходят в `llama.cpp`/Ollama, не в прокси.
 
+## ASCII-схема пути запроса с инструментом (по реальному коду `app/proxy.mjs`)
+
+Полный путь одного запроса «сделай документ Word» от Байта до ответа `tool_calls`, по строкам кода:
+
+```
+                Байт (Electron, launcher/main.js)
+                  │ POST /v1/chat/completions  {model, messages[], tools[]}
+                  ▼
+          ┌─────────────────────────────────────────────────────────────┐
+          │  app/proxy.mjs  :648 createServer((req,res)=>…)            │
+          │  :654  req.url==="/health" (GET, точный путь) → 200 probe 2с│
+          │  :660  req.url==="/models"  → GET ${OLLAMA}/v1/models     │
+          │  :678  req.url contains "/chat/completions" + POST        │
+          └────────────────────────┬──────────────────────────────────┘
+                                   ▼
+                         :686 readBody(req)  [max 5MB]
+                                   │  >5MB чанками → дренаж, 413 (не destroy)
+                                   │  Content-Length>5MB → 413 до чтения
+                                   ▼
+                         :686 JSON.parse(raw)  (400 bad json)
+                                   ▼
+              :688 hasTools = Array.isArray(body.tools) && body.tools.length>0
+              ┌──────────────────────┬───────────────────────────────┐
+              │  true                 │  false                         │
+              ▼                       ▼
+    :485 nativeChat(body,res)         :548 plainChat(body,res,COMPACT_PLAIN)
+       │                                  │
+       :486 hasToolHistory||needsTools()?  │ :548 needsTools()? → plainChat
+       │  needsTools() = TOOL_HINTS.test(  │  plain-режим: короткий system,
+       │     lastUserText(messages))       │  до 3 попыток, SSE "[DONE]"
+       │  TOOL_HINTS (строка 54, i-флаг): │
+       │    созда|сдела|сформир|напиши|…  │
+       │    word|документ|excel|таблиц|…  │
+       │    курс|цен|битко|крипт|новост|… │
+       │    помн|вспомн|найди в памяти|…  │
+       │    голосом|озвуч|вслух           │
+       ▼                                  ▼
+   :492 wantTool = toolLikely(…)          (простой вопрос → без инструментов,
+   :493 for attempt 1..3:                 ответ своими знаниями 1.7b)
+       :496 data = await askNative(body,attempt)
+                │
+       ┌────────┴──────────────────────────────┐
+       │ ENGINE === "llamacpp"                 │ ENGINE === "ollama"
+       ▼                                       ▼
+    :269 llamaChat({model,messages,          :298 payload {model,
+       toolsOAI,temperature,maxTokens:1600})      messages: toOllamaMessages(…),
+       │  :252 upstreamFetch(${OLLAMA}/v1/        tools, stream:false,
+       │     chat/completions, 120s AbortCtrl)    think:false, options}
+       │  :257 !r.ok → throw "llama-server …"  :312 upstreamFetch(${OLLAMA}/api/chat)
+       │  :263 m.tool_calls→safeArgs(arguments  :324 m.tool_calls пуст → parseTextCall
+       │     объектом!)                         :328 "text-call:" лог
+       ▼                                       ▼
+    :295 return out                        :327 return data
+       │                                       │
+       └──────────────┬────────────────────────┘
+                      ▼
+       :503 m = data.message; hasTools/hasText;
+       :507 log attempt/want/tools/text/eval
+       :508 hasTools → break; :509 hasText && !(want&&attempt<3) → break
+                      ▼
+       :515 calls = дедуп по name|JSON(args) (set seen)   ← повторные вызовы 1.7b
+       :525 calls.length → SSE chunk tool_calls → finish "tool_calls"
+       :532 иначе m.content → restoreNewsLinks/wrapBareNewsLinks/stripForeign/
+                                russianizeNews (если newsSource) → SSE content "stop"
+       :544 пусто → "Готово."/"Не получилось. Повтори запрос."
+       :548 res.write("data: [DONE]\n\n"); res.end()
+```
+
+Обратные связи и границы (по коду, не выдуманы):
+- Таймаут: весь апстрим-ход через `upstreamFetch` (:229, `UPSTREAM_TIMEOUT_MS=120_000`, 3-й аргумент = `HEALTH_PROBE_MS=2000` только у `/health`). AbortError → 504 с текстом `upstream timeout 120s: upstream ollama/llama.cpp did not respond`; прочее → 502. `/health` никогда не даёт 504/502 и не висит 120 с.
+- `TOOL_HINTS` применяется только к последнему user-сообщению (`lastUserText`), не к истории — :57-67.
+- `toolLikely` (строка 181) — узкий regex (без крипто/новостей/памяти/голоса), влияет только на «просить ли вызов на попытке 2–3», не выключает tools-режим.
+- Пост-обработка новостей — только когда `newsSource(messages)` непуст (роль tool с «Крипто-новости»), иначе просто текст.
+- `req.destroy()` при лимите тела больше нет — дренаж чанков, 413 после 'end', `res.on("finish",()=>req.destroy())` (фикс ECONNRESET, #23).
+- Апстрим-порт OLLAMA_BASE (по умолчанию 11435), прокси слушает OLLAMA_PROXY_PORT (11436), `/health` — точный путь. CDP живого Байта `--remote-debugging-port=9223` — отдельная линия Windows, к прокси не относится.
+
 ## Данные и рантаймы
 
 ```
