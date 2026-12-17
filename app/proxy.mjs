@@ -84,7 +84,8 @@ function readBody(req, maxBytes = MAX_BODY_BYTES) {
       total += c.length
       if (!tooLarge && total > maxBytes) {
         tooLarge = true
-        req.destroy(new Error("request body too large"))
+        // перестали копить чанки; сливаем остальное (дренаж без паузы не рвёт сокет) и
+        // resolve(null) сразу не делаем — дожидаемся 'end', чтобы клиент успел прочитать 413.
         return
       }
       if (!tooLarge) chunks.push(c)
@@ -678,12 +679,14 @@ const server = http.createServer(async (req, res) => {
     if (contentLength && contentLength > MAX_BODY_BYTES) {
       res.writeHead(413, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
+      res.on("finish", () => req.destroy())
       return
     }
     const raw = await readBody(req)
     if (raw === null) {
       res.writeHead(413, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
+      res.on("finish", () => req.destroy())
       return
     }
     let body
