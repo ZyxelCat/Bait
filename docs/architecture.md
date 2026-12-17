@@ -148,3 +148,20 @@ docs/                           ← документация (зона GigaChat)
 4. Ответ модели → дедуп tool_calls → SSE `[DONE]`.
 
 Сломать `созда`/`сдела`/`цен`/`курс`/`найди в памяти` → инструменты перестают включаться на этих фразах (уходят в plain). Порядок альтернатив в `|` не важен; новые фразы — в конец regex.
+
+## Отказы: кто и когда (400/404/413/500/502/504 + 200-пасsthrough, по коду `app/proxy.mjs` ff731bb)
+
+| Код | Кто бросает | Условие | Тело ответа | Строки |
+| --- | --- | --- | --- | :---: |
+| 400 | createServer (`JSON.parse`) | тело не JSON (`bad json`) | `{"error":{"message":"bad json"}}` | :704-707 |
+| 404 | createServer, маршрут | путь не `/health`, не `/v1/models`, не точный `/v1/chat/completions`, не `POST`; `?x=1` НЕ ломает (pathname = url.split("?")[0]) | `{"error":{"message":"not found"}}` | :667-687 |
+| 404 | createServer, `/models` | `GET /v1/models` — единственный GET-роут кроме /health; `GET /v1/modelsfoo` → 404 (точный путь, не contains) | как выше | :667 |
+| 413 | createServer, до body | `Content-Length` > 5 МБ — до чтения тела (не копит) | `{"error":{"message":"request body too large (5 MB)"}}` | :689-694 |
+| 413 | readBody → createServer после drain | тело >5МБ чанками/без CL — дренаж без `req.destroy` в data (иначе ECONNRESET до 413); 413 после `end`, `req.destroy()` только `res.on("finish")` (:693/:700) | то же | :78-98, :698-702 |
+| 500 | createServer catch (`FATAL`) | любой непредвиденный сбой (не апстрим) | `{"error":{"message":"<String(e)>"}}` (500) + лог `FATAL` | :718-723 |
+| 502 | nativeChat catch | ошибка апстрима НЕ-AborEError (500/сетевой/parse от ollama/llama.cpp) | `upstream <текст>` | :542-546 |
+| 504 | nativeChat catch | `AbortEror` имени (upstreamFetch таймаут 120с) | `upstream timeout 120s: upstream ollama/llama.cpp did not respond` (+url из cause.cause.url) | :236-241, :540 |
+| 200 | /health | всегда живой, проба 2с catch → `upstreamOk:false`; никогда 504/502/500; `/healthz` → 404 (точный путь) | `{ok,engine,upstreamOk,uptimeSec,port}` | :674-682 |
+| 200 | plainChat | ошибка `llamaChat` в plain-режиме (не таймаут) — пустой ответ «Не получилось. Повтори запрос.» + лог, НЕ 504 (иначе простой вопрос без tools ломался бы при сбое движка) | SSE content | :608-614 |
+
+Диаграмма отказов потока: `400 bad json → 413 (CL до чтения / дренаж после end) → 404 (путь/метод) → nativeChat: 504(AbortError 120с)/502(прочее)/200 SSE; /health: 200 всегда (catch → upstreamOk:false за 2с), /healthz 404; FATAL catch → 500 + лог.`
