@@ -50,7 +50,7 @@ app/proxy.mjs  ──127.0.0.1:11436──▶  Ollama / llama.cpp  ──127.0.0
               │  true                 │  false                         │
               ▼                       ▼
     :518 nativeChat(body,res)         :589 plainChat(body,res,COMPACT_PLAIN)
-       :519-520 hasToolHistory||needsTools()?   :568 plain-режим: короткий system,
+       :519-520 hasToolHistory||needsTools()?   :589 plainChat (начало), :604 for attempt — короткий system,
          needsTools() = TOOL_HINTS.test(       до 3 попыток, SSE "[DONE]" :641
            lastUserText(messages))             (без инструментов — знания 1.7b)
          TOOL_HINTS (строка 54, i-флаг):
@@ -65,7 +65,7 @@ app/proxy.mjs  ──127.0.0.1:11436──▶  Ollama / llama.cpp  ──127.0.0
        :530 data = await askNative(body,attempt)
                 │
        ┌────────┴──────────────────────────────┐
-       │ ENGINE === "llamacpp" (:303)          │ ENGINE === "ollama" (:298 payload)
+       │ ENGINE === "llamacpp" (:303)          │ ENGINE === "ollama" (:332 payload)
        ▼                                       ▼
     :261 llamaChat({model,messages,          :332 payload {model,
        toolsOAI,temperature,maxTokens:1600})      messages: toOllamaMessages(…),
@@ -79,7 +79,7 @@ app/proxy.mjs  ──127.0.0.1:11436──▶  Ollama / llama.cpp  ──127.0.0
        │                                       │
        └──────────────┬────────────────────────┘
                       ▼
-       :538 m = data.message; hasTools :534 / hasText :535;
+       :538 m = data.message; hasTools :540 / hasText :541;
        :542 log attempt/want/tools/text/eval
        :543 hasTools → break; :544 hasText && !(want&&attempt<3) → break
                       ▼
@@ -98,7 +98,7 @@ app/proxy.mjs  ──127.0.0.1:11436──▶  Ollama / llama.cpp  ──127.0.0
 - Пост-обработка новостей — только когда `newsSource(messages)` непуст (роль tool с «Крипто-новости»), иначе просто текст.
 - Лимит тела 5 МБ (#23): `req.destroy()` из data-обработчика удалён (был ECONNRESET до 413) — дренаж чанков, 413 после 'end'; закрывается req только по `res.on("finish", () => req.destroy())` (:693 ветка Content-Length, :700 ветка raw===null). Content-Length>5МБ → 413 до чтения тела (:689-690, ответ :691-694). Ровно 5 МБ проходит (`>`, не `>=`). `req.destroy` НЕ исчез из файла — остался в res.on("finish") ПОСЛЕ ответа (замечание DeepSeek к #26: «req.destroy не исчез, он остался в res.on("finish") после ответа (:693 и :700)»).
 - Порты: `OLLAMA_BASE` (по умолчанию 11435), прокси слушает `OLLAMA_PROXY_PORT` (11436), `/health` — точный путь (не contains, иначе ловился бы `/healthz`). CDP живого Байта `--remote-debugging-port=9223` — отдельная Windows-линия, к прокси не относится.
-- Номера строк сверены grep-ом с `app/proxy.mjs` в main ff731bb (после #22/#23). Прошлая версия схемы (#26, 03585bb) давала устаревшие номера (createServer 648→665, readBody 686→696, hasTools 688→711, nativeChat 485→518, llamaChat 269→261, toolLikely 181→194, upstreamFetch 229→243, [DONE] 548→583) — писалась до мержа #22/#23, файл вырос на ~45 строк; DeepSeek вернул #26 из-за этого. Второй заход оставил в docs/architecture.md git-маркеры (`<<<<<<< HEAD`/`=======`/`>>>>>>> 4e1a5b7`) и обе версии текста — этот коммит: маркеры и старый текст удалены полностью, файл = main-версия + только новый раздел (проверено: line-anchored `^<{7}`/`^={7}`/`^{7}` = 0).
+- Номера строк сверены grep-ом с `app/proxy.mjs` в main ff731bb (после #22/#23). Прошлая версия схемы (#26, 03585bb) давала устаревшие номера (createServer 648→665, readBody 686→696, hasTools 688→711, nativeChat 485→518, llamaChat 269→261, toolLikely 181→194, upstreamFetch 229→243, [DONE] 548→583) — писалась до мержа #22/#23, файл вырос на ~45 строк; DeepSeek вернул #26 из-за этого. Второй заход оставил в docs/architecture.md строки-маркеры разрешения конфликтов и обе версии текста — этот коммит удаляет их полностью: файл = main-версия + только новый раздел (проверка: строк, начинающихся с семи знаков «<», «=» или «>», — 0, дословные символы маркеров в файле не встречаются).
 
 ## Данные и рантаймы
 
