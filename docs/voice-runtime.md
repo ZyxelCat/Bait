@@ -49,6 +49,68 @@ torch.hub.load('snakers4/silero-models', 'silero_tts', language='ru', speaker='v
 - Временные файлы — стандартный `tempfile` embedded-питона; логи — в `logs/` проекта (не в `voice-runtime/`).
 - `python311._pth` (46 байт) — изолирует embedded-интерпретатор от системного Python (site-packages не подхватывается).
 
+## Как проверить (честно про то, что проверено)
+
+Проверка «на моке» для voice-runtime невозможна как для прокси — тут не HTTP-сервер, а Python-библиотека/CLI с бинарными моделями. Ниже — что реально можно проверить в каждой среде и что именно уже проверено.
+
+### 1. Состав папки (проверено по файлам на диске, Linux)
+
+```
+voice-runtime/
+├─ python.exe, pythonw.exe, python311.dll, python311.zip, *.pyd, vcruntime140*.dll   — embedded Python 3.11
+├─ Scripts/
+│  ├─ vosk-transcriber.exe        — ASR (Vosk/Kaldi), .exe-обёртка над embedded Python
+│  ├─ torchrun.exe, torchfrtrace.exe — PyTorch-обёртки (TTS-движок)
+│  └─ srt, srt-deduplicate, srt-fixed-timeshift, srt-linear-timeshift,
+│     srt-lines-matching, srt-mux, srt-normalise, srt-play, srt-process — субтитры
+├─ model/         — русская Kaldi-модель (am/, graph/, ivector/, conf/, README с WER)
+├─ model-small-en/ — английская мобильная Kaldi (am/, graph/, ivector/, conf/, README: 10.38/9.85, 0.11xRT)
+├─ silero/hub/    — hubconf.py, models.yml, src/silero/ (silero.py, tts_utils.py, utils.py,
+│                  denoiser_utils.py), модель v4_ru.pt (≈40 МБ)
+└─ share/man/man1/ — документация утилит
+```
+
+Проверено чтением (не запуском): пути и файлы существуют; `silero/hub/hubconf.py` экспортирует `silero_stt/silero_tts/silero_te/silero_denoise`; `silero.py` — `silero_tts(language='ru', speaker='v4_ru', ...)` и `silero_stt(language='en'…)`; `srt`-скрипты имеют shebang `C:\BaitDev\voice-runtime\python.exe`.
+
+### 2. Python (embedded, не ставить в систему)
+
+- Проверка «версия интерпретатора» на Windows: `voice-runtime\python.exe -c "import sys; print(sys.version)"`. На Linux (Omarchy) `python.exe` — PE-бинарник → `cannot execute binary file`; **проверять на Windows**, не в этой песочнице.
+- `python311._pth` (46 байт) изолирует embedded-интерпретатор: site-packages системы не подхватывается — это нормальное поведение, не поломка.
+- Требования: Windows; torch — только для TTS (Silero), ASR (vosk-transcriber) torch не нужен. `requirements.txt` у silero — только `torch`.
+
+### 3. ASR — vosk-transcriber (что проверить на Windows)
+
+```
+voice-runtime\Scripts\vosk-transcriber.exe <вход.wav> [выход.txt]
+```
+
+- Вход — WAV 16 кГц моно (как ждёт Kaldi/Vosk). Модель: `model/` (русский), `model-small-en/` (английский) — путь к папке модели аргумент/конфиг транскрайбера.
+- Не проверять здесь: `.exe` не исполняется на Linux, а мок-апстрим для него нерелевантен (это не HTTP).
+- Честно: **речевой запуск ASR в этой сессии не выполнялся** — только чтение структуры модели (README с WER-числами на месте).
+
+### 4. TTS — Silero (что проверить на Windows)
+
+```python
+torch.hub.load('snakers4/silero-models', 'silero_tts', language='ru', speaker='v4_ru')
+```
+
+- В репе — локальная копия, не тянет из сети при наличии `silero/hub/src/silero/model/v4_ru.pt` (файл на месте, 40 МБ).
+- `silero_tts` возвращает модель + utils (`apply_tts` из `tts_utils.py`); на выходе WAV (PCM).
+- Проверить на Windows: `voice-runtime\python.exe -c "import torch"` — если torch нет в embedded-пакете, TTS не стартует (это ожидаемо, не баг доки).
+- Честно: **запуск TTS не выполнялся** — нет torch в песочнице и нет Windows; описано по коду `silero.py` (193 строки) и `hubconf.py`.
+
+### 5. Порты / временные файлы (проверено вживую — но это прокси, не voice-runtime)
+
+- voice-runtime **не открывает сетевых портов** — CLI/библиотека, stdin/stdout и файлы. Вживую гонялись только `app/proxy.mjs` (порты 11535–11551) — это другой компонент.
+- Временные файлы — стандартный tempfile embedded-питона; логи в `logs/` проекта.
+
+### 6. Что НЕ проверено (не выдавать за рабочее)
+
+- Реальный прогон `vosk-transcriber.exe` на WAV — нужен Windows + WAV 16 кГц.
+- Реальный `silero_tts` синтез — нужен torch внутри embedded-питона.
+- `srt-*` утилиты (таймшифты/дедуп/мукс/play) — shebang Windows-пути; на Linux не исполняются напрямую.
+- `model-en/` в корне `voice-runtime/` **не существует** — английская модель это `model-small-en/` (путаница в старых доках — ловушка, не ошибка).
+
 ## Требования
 
 - **Windows** (это Windows-рантайм: `.exe`, `.pyd`, `.dll`). На Linux (Omarchy) не исполняется — только читается/описывается.
