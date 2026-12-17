@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld("bait", {
   settingsSet: (patch) => ipcRenderer.invoke("bait:settings-set", patch),
   // радио
   radioStations: () => ipcRenderer.invoke("bait:radio-stations"),
+  radioCheck: (url) => ipcRenderer.invoke("bait:radio-check", url),
   radioRecStart: (url, name) => ipcRenderer.invoke("bait:radio-rec-start", url, name),
   radioRecStop: () => ipcRenderer.invoke("bait:radio-rec-stop"),
   // музыка
