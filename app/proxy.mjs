@@ -224,13 +224,32 @@ function openAIMessages(list) {
   return out
 }
 
+const UPSTREAM_TIMEOUT_MS = 120 * 1000
+
+function upstreamFetch(url, init) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS)
+  return fetch(url, { ...init, signal: controller.signal })
+    .finally(() => clearTimeout(timer))
+}
+
+function upstreamErrorMessage(prefix, cause) {
+  if (cause && cause.name === "AbortError") {
+    return `${prefix} timeout 120s: upstream ${urlOf(cause) || "ollama/llama.cpp"} did not respond`
+  }
+  return `${prefix} ${String(cause && cause.message ? cause.message : cause)}`
+}
+
+function urlOf(cause) {
+  try { return cause && cause.cause && cause.cause.url } catch { return "" }
+}
+
 async function llamaChat({ model, messages, tools, temperature = 0.3, maxTokens = 1024 }) {
-  const body = { model, messages, stream: false, temperature, max_tokens: maxTokens }
   if (Array.isArray(tools) && tools.length) {
     body.tools = tools
     body.tool_choice = "auto"
   }
-  const r = await fetch(`${OLLAMA}/v1/chat/completions`, {
+  const r = await upstreamFetch(`${OLLAMA}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -304,7 +323,7 @@ async function askNative(body, attempt) {
     options,
   }
 
-  const r = await fetch(`${OLLAMA}/api/chat`, {
+  const r = await upstreamFetch(`${OLLAMA}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -496,8 +515,9 @@ async function nativeChat(body, res) {
       data = await askNative(body, attempt)
     } catch (e) {
       log("ERR " + String(e))
-      res.writeHead(502, { "Content-Type": "application/json" })
-      res.end(JSON.stringify({ error: { message: String(e) } }))
+      const status = (e && e.name === "AbortError") ? 504 : 502
+      res.writeHead(status, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
       return
     }
     const m = data.message || {}
@@ -569,7 +589,12 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     let d
     if (ENGINE === "llamacpp") {
-      d = await llamaChat({ model: body.model, messages: msgs, temperature: 0.3, maxTokens: 1024 })
+      try {
+        d = await llamaChat({ model: body.model, messages: msgs, temperature: 0.3, maxTokens: 1024 })
+      } catch (e) {
+        log("plain llamacpp error: " + String(e))
+        d = { message: { content: "" } }
+      }
     } else {
       const payload = {
         model: body.model,
@@ -578,7 +603,7 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
         think: false,
         options: { temperature: 0.3, num_predict: 1024 },
       }
-      const r = await fetch(`${OLLAMA}/api/chat`, {
+      const r = await upstreamFetch(`${OLLAMA}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -603,7 +628,7 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
 }
 
 async function plainProxy(body, res) {
-  const upstream = await fetch(`${OLLAMA}/v1/chat/completions`, {
+  const upstream = await upstreamFetch(`${OLLAMA}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -625,7 +650,7 @@ async function plainProxy(body, res) {
 const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url.includes("/models")) {
-      const r = await fetch(`${OLLAMA}/v1/models`)
+      const r = await upstreamFetch(`${OLLAMA}/v1/models`)
       const t = await r.text()
       res.writeHead(r.status, { "Content-Type": "application/json" })
       res.end(t)
