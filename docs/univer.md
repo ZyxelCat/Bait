@@ -98,6 +98,66 @@ CLI лежит в **`univer/univer-cli/`** (в бандле — `dist/Bait/unive
 9. **Worktree по умолчанию — trunk.** Для записи в ветку нужен `--worktree <id>` (иначе изменения уйдут в trunk, и `status` покажет расхождение).
 10. **Формулы**: `--formula-calculation` влияет на импорт/экспорт Sheet. `forced` — пересчитать всё (медленно, но честно), `no` — оставить как есть (может дать устаревшие значения в XLSX). Для проверки данных — `forced`.
 
+## Рецепты (проверено по `--help` CLI 0.6.0, зона GigaChat)
+
+Примеры ниже — реальные флаги из захваченного `node dist/bin.js … --help` (не выдуманы). Полный прогон в песочнице не выполнен: `new` требует демон/headless Chromium (`Daemon did not start within 10000ms` в окружении без дисплея) — команды корректны по сигнатурам CLI, но запускать там, где рендер работает (Windows-бандл/`xvfb-run`/`PUPPETEER_EXECUTABLE_PATH`).
+
+### 1. XLSX из CSV
+
+```bash
+node univer/univer-cli/dist/bin.js import ./report.univer --file ./data.csv --type sheet --name "Отчёт" --formula-calculation forced --json
+node univer/univer-cli/dist/bin.js export ./report.univer ./report.xlsx --unit <unit-id> --sheet "Отчёт" --formula-calculation forced --json
+```
+
+- `import --file` принимает локальный путь или HTTP(S) URL (XLS/XLSX/XLSM/CSV/TSV/DOC/DOCX/PPT/PPTX).
+- `--type sheet` обязателен для CSV — иначе импорт угадывает по суффиксу источника и может увести не в sheet.
+- `export` требует `--unit` (если в файле >1 Unit) и `--sheet`/`--table` для CSV/TSV-целевого.
+
+### 2. DOCX (документ)
+
+```bash
+node univer/univer-cli/dist/bin.js import ./letter.univer --file ./draft.docx --type doc --name "Письмо" --json
+node univer/univer-cli/dist/bin.js export ./letter.univer ./letter.docx --unit <unit-id> --json
+```
+
+- `--type doc` (не `document` — CLI принимает `sheet|base|doc|slide`).
+
+### 3. Чтение таблицы (инспект + диапазон)
+
+```bash
+node univer/univer-cli/dist/bin.js inspect workbook ./report.univer --json
+node univer/univer-cli/dist/bin.js inspect worksheet ./report.univer --worksheet <selector> --unit <unit-id> --json
+node univer/univer-cli/dist/bin.js inspect range ./report.univer --worksheet <selector> B2:H40 --unit <unit-id> --json
+```
+
+- `inspect` цели: `workbook|worksheet|range|document|paragraph|presentation|slide|base|board|board-element`.
+- Сначала `inspect workbook` (список Unit и листов), затем `--worksheet`/`--unit` — иначе «ambiguous».
+
+### 4. PDF (печать Unit)
+
+```bash
+node univer/univer-cli/dist/bin.js print-pdf ./slides.univer ./slides.pdf --unit <unit-id> --json
+```
+
+### 5. PNG (скриншот диапазона листа / слайдов)
+
+```bash
+node univer/univer-cli/dist/bin.js screenshot ./report.univer --unit <unit-id> --sheet "Отчёт" --range B2:H40 --out ./screenshots --scale 1 --padding 8 --json
+node univer/univer-cli/dist/bin.js screenshot ./slides.univer --unit <unit-id> --pages 1,3-5,cover --contact-slide --tile 4x2 --out ./screenshots --json
+```
+
+- `--pages` принимает `1,3-5,cover` или `all`; `--contact-slide` + `--tile <cols>x<rows>` — контактный слайд-сетка.
+- `--region <left,top,width,height>` / `--elements <ids>` — для Board (не лист).
+- `--scale` 0.1–4.
+
+### Общие для всех рецептов
+
+- `--json` везде для агентского парсинга; human-readable вывод — только глазами.
+- `--worktree <id>` для записи в ветку (по умолчанию trunk).
+- `execute` — если рецепт «сделай файл кодом»: `-e <code>` / `--script <path>`, ответ только через явный `return`, read-only не создаёт revision.
+- `new` сам по себе не наполняет — пустой контейнер без Unit; наполнение идёт `import`/`execute`.
+- Формулы при проверке данных — `--formula-calculation forced` (не `no`).
+
 ## Что НЕ трогать
 
 - `univer/univer-cli/dist/` (bin.js, chunks/, browser/, daemon.js) — собранный бандл, не пересобирать.
