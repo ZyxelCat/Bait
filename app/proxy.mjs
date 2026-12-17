@@ -674,11 +674,6 @@ const server = http.createServer(async (req, res) => {
       return
     }
     const raw = await readBody(req)
-    if (raw.length > 5 * 1024 * 1024) {
-      res.writeHead(413, { "Content-Type": "application/json" })
-      res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
-      return
-    }
     let body
     try {
       body = JSON.parse(raw)
