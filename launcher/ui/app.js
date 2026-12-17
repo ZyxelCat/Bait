@@ -2013,6 +2013,20 @@ async function radioCustomAdd() {
   if (!url) return;
   const name = String(radioCustomNameEl.value || "").trim().slice(0, 60) || "Своё радио";
   const genre = radioCustomGenreEl.value || "поп";
+  // сначала убеждаемся, что поток живой — иначе не сохраняем
+  if (radioCustomOkBtn) radioCustomOkBtn.disabled = true;
+  radioTip("Проверяю поток…", 6000);
+  let chk = null;
+  try {
+    chk = await window.bait.radioCheck(url);
+  } catch (e) {
+  } finally {
+    if (radioCustomOkBtn) radioCustomOkBtn.disabled = false;
+  }
+  if (chk && chk.ok === false) {
+    radioTip("Не сохранил: " + (chk.reason || "поток не отвечает"), 5000);
+    return;
+  }
   const id = "my-" + Date.now().toString(36);
   customStations = customStations.concat([{ id, name, genre, url }]);
   await radioCustomSave();

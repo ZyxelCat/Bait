@@ -1023,6 +1023,44 @@ function applyAutostart() {
 // список станций и стилей для окна
 ipcMain.handle("bait:radio-stations", () => ({ stations: radio.list(), genres: radio.GENRES }));
 
+// проверка адреса своего радио: поток должен ответить и быть потоком, а не страницей
+async function radioCheckStream(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) return { ok: false, reason: "нужен адрес вида https://…" };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      signal: ctrl.signal,
+      headers: { "User-Agent": "Bait/radio", "Icy-MetaData": "0", Accept: "*/*" },
+    });
+    const type = String(res.headers.get("content-type") || "").toLowerCase();
+    if (!res.ok) return { ok: false, reason: "поток ответил " + res.status };
+    const isStream = /audio|mpegurl|m3u|ogg|aac|flac|mp3|octet-stream|video\/mp2t/i.test(type);
+    if (isStream) {
+      try {
+        if (res.body && res.body.cancel) await res.body.cancel();
+      } catch (e) {}
+      return { ok: true, status: res.status, type };
+    }
+    // иногда поток отдаётся как text/plain — смотрим первые строки на плейлист
+    const head = await res.text().catch(() => "");
+    if (/#EXTM3U|#EXT-X-|^http/i.test(head.slice(0, 2000))) {
+      return { ok: true, status: res.status, type: type || "playlist" };
+    }
+    if (/text\/html/i.test(type)) return { ok: false, reason: "по адресу страница, а не поток" };
+    return { ok: false, reason: "по адресу не поток (" + (type || "без типа") + ")" };
+  } catch (e) {
+    const msg = e && e.name === "AbortError" ? "поток не ответил за 6 секунд" : String((e && e.message) || e);
+    return { ok: false, reason: msg };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+ipcMain.handle("bait:radio-check", (_e, url) => radioCheckStream(url));
+
 // ---------- запись эфира на рабочий стол ----------
 // Пишем поток станции во временный файл, при остановке отдаём mp3:
 // mp3-поток переносим как есть, aac — перекодируем ffmpeg (если он есть рядом с Батом).
