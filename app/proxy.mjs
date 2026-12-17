@@ -245,6 +245,7 @@ function urlOf(cause) {
 }
 
 async function llamaChat({ model, messages, tools, temperature = 0.3, maxTokens = 1024 }) {
+  const body = { model, messages, stream: false, temperature, max_tokens: maxTokens }
   if (Array.isArray(tools) && tools.length) {
     body.tools = tools
     body.tool_choice = "auto"
