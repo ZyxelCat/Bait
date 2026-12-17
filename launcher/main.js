@@ -1631,11 +1631,14 @@ async function checkUpdates() {
   try {
     const j = await readFeed(feed);
     if (!j || !j.version) return { current: APP_VERSION, available: false, reason: "в источнике нет поля version" };
+    const available = isNewer(j.version, APP_VERSION);
+    const url = String(j.url || "");
     return {
       current: APP_VERSION,
       latest: String(j.version),
-      available: isNewer(j.version, APP_VERSION),
-      url: String(j.url || ""),
+      available,
+      url,
+      size: available && url ? await updates.remoteSize(url) : 0,
       notes: String(j.notes || ""),
       sha256: String(j.sha256 || ""),
     };
