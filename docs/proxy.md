@@ -78,6 +78,149 @@ node app/proxy.mjs   # 127.0.0.1:11436
 - `toolLikely` — не публичный API, только эвристика для повторных попыток; его regex можно сужать (добавлять `\b`), не боясь выключить tools-режим целиком.
 - Не менять: `COMPACT_SYSTEM` (9k→короткий), `think:false`, `stream:false` — это не TOOL_HINTS, но сломает вызов инструментов независимо от regex.
 
+## Как проверить прокси на моке
+
+Мок — любой HTTP-сервер, отвечающий на `POST /v1/chat/completions` (и опционально `GET /v1/models`) вместо живого Ollama/llama.cpp. Нужен, чтобы гонять прокси без модели и без Windows: на Linux (Omarchy) `app/proxy.mjs` — чистый Node, работает.
+
+### 1. Мок-апстрим (один файл, stdlib)
+
+```js
+// mock-upstream.mjs
+import http from "node:http"
+
+const HANDLER = {
+  "/v1/models": { data: { data: [{ id: "mock-model" }] } },
+  "/v1/chat/completions": {
+    // tools-режим: модель «вызывает» инструмент; plain-режим: просто текст
+    data: (body) => {
+      const hasTools = Array.isArray(body?.tools) && body.tools.length > 0
+      return {
+        id: "chatcmpl-mock",
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: "mock-model",
+        choices: [{
+          index: 0,
+          message: hasTools
+            ? { role: "assistant", content: "", tool_calls: [{ id: "call_mock", type: "function", function: { name: "univer-doc", arguments: "{}" } }] }
+            : { role: "assistant", content: "мок-ответ без инструментов" },
+          finish_reason: hasTools ? "tool_calls" : "stop",
+        }],
+      }
+    },
+  },
+}
+
+http.createServer((req, res) => {
+  if (req.method === "GET" && req.url.includes("/models")) {
+    res.writeHead(200, { "Content-Type": "application/json" })
+    res.end(JSON.stringify(HANDLER["/v1/models"].data))
+    return
+  }
+  if (req.method === "POST" && req.url.includes("/chat/completions")) {
+    let raw = ""
+    req.on("data", (c) => (raw += c))
+    req.on("end", () => {
+      let body = {}
+      try { body = JSON.parse(raw) } catch {}
+      res.writeHead(200, { "Content-Type": "application/json" })
+      res.end(JSON.stringify(HANDLER["/v1/chat/completions"].data(body)))
+    })
+    return
+  }
+  res.writeHead(404)
+  res.end()
+}).listen(11435, "127.0.0.1", () => console.log("mock-upstream :11435"))
+```
+
+Запустить в соседнем терминале: `node mock-upstream.mjs`.
+
+### 2. Запустить прокси на моке
+
+```bash
+OLLAMA_BASE=http://127.0.0.1:11435 BAIT_ENGINE=ollama node app/proxy.mjs
+# или llamacpp-режим (тот же мок отвечает /v1/chat/completions):
+OLLAMA_BASE=http://127.0.0.1:11435 BAIT_ENGINE=llamacpp node app/proxy.mjs
+```
+
+Прокси слушает `127.0.0.1:11436` (`OLLAMA_PROXY_PORT`).
+
+### 3. Прогнать запросы (curl)
+
+**Без tools (plain-режим)** — должен вернуть SSE с текстом мока:
+
+```bash
+curl -s http://127.0.0.1:11436/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"mock-model","messages":[{"role":"user","content":"какого цвета крокодил?"}]}'
+```
+
+Ожидание: `data: {"id":"chatcmpl-proxy",...,"choices":[{"delta":{"content":"мок-ответ без инструментов"},"finish_reason":"stop"}]}` … `data: [DONE]`.
+`needsTools` на «какого цвета крокодил?» не срабатывает → `plainChat`.
+
+**С tools (tools-режим)** — должен вернуть SSE с `tool_calls`:
+
+```bash
+curl -s http://127.0.0.1:11436/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"mock-model","messages":[{"role":"user","content":"сделай документ Word с текстом привет"}],"tools":[{"type":"function","function":{"name":"univer-doc","description":"doc","parameters":{"type":"object","properties":{}}}]}'
+```
+
+Ожидание: SSE-чанки `tool_calls` → `finish_reason:"tool_calls"`. `TOOL_HINTS` ловит `созда`/`документ`/`word` → `nativeChat`.
+
+**GET /models** — проксирует мок:
+
+```bash
+curl -s http://127.0.0.1:11436/v1/models
+```
+
+Ожидание: `{"data":[{"id":"mock-model"}]}`.
+
+### 4. Проверить таймаут 120 с → 504
+
+Поднять мок, который **не отвечает** (hang), и убедиться, что прокси не висит вечно:
+
+```js
+// mock-hang.mjs — принимает соединение и молчит
+import http from "node:http"
+http.createServer((req, res) => { /* no response */ }).listen(11435, "127.0.0.1")
+```
+
+```bash
+OLLAMA_BASE=http://127.0.0.1:11435 node app/proxy.mjs
+curl -s -m 130 http://127.0.0.1:11436/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"mock-model","messages":[{"role":"user","content":"сделай документ"}],"tools":[{"type":"function","function":{"name":"univer-doc","parameters":{}}}]}'
+```
+
+Ожидание: ровно **504** (не 502, не зависание) с телом `{"error":{"message":"upstream timeout 120s: upstream ollama/llama.cpp did not respond"}}` — через ~120 с. `curl -m 130` не даёт клиенту висеть дольше.
+Если вернуть 502/не-AbortError — таймаут не сработал (не тот catch/статус).
+
+### 5. Проверить 502 (не-таймаут)
+
+Мок, отвечающий `500`:
+
+```js
+res.writeHead(500); res.end("boom")
+```
+
+Ожидание: `502` с текстом `upstream 500: boom` (не 504 — не AbortError).
+
+### 6. node --check (синтаксис, но не поведение)
+
+```bash
+node --check app/proxy.mjs   # exit 0
+```
+
+Важно: `node --check` ловит только синтаксис. Удалённую строку `const body = ...` в `llamaChat` он **не** ловит (ReferenceError всплывает только при реальном вызове). Поэтому «--check зелёный» ≠ «прокси работает» — всегда гонять п.3–5.
+
+### Чего мок не проверяет
+
+- Реальный tool-calling llama.cpp (`--jinja`) — нужен живой `llama-server` на 11435.
+- `russianizeNews`/`translateItems` (вызывают апстрим повторно) — мок должен отвечать на второй POST `/api/chat` (plain-режим), иначе перевод молча вернёт `null` (поведение, не ошибка).
+- `vosk-transcriber`/Silero — это `voice-runtime/`, не прокси.
+- `univer` CLI — отдельная команда `node dist/bin.js --help`, не через прокси.
+
 ## Ограничения
 
 - Только localhost (`127.0.0.1`), без TLS, без аутентификации — это локальный прокси для opencode.
