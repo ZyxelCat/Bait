@@ -73,12 +73,25 @@ function textOf(m) {
   return ""
 }
 
-function readBody(req) {
-  return new Promise((resolve, reject) => {
+const MAX_BODY_BYTES = 5 * 1024 * 1024
+
+function readBody(req, maxBytes = MAX_BODY_BYTES) {
+  return new Promise((resolve) => {
     const chunks = []
-    req.on("data", (c) => chunks.push(c))
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
-    req.on("error", reject)
+    let total = 0
+    let tooLarge = false
+    req.on("data", (c) => {
+      total += c.length
+      if (!tooLarge && total > maxBytes) {
+        tooLarge = true
+        // перестали копить чанки; сливаем остальное (дренаж без паузы не рвёт сокет) и
+        // resolve(null) сразу не делаем — дожидаемся 'end', чтобы клиент успел прочитать 413.
+        return
+      }
+      if (!tooLarge) chunks.push(c)
+    })
+    req.on("end", () => resolve(tooLarge ? null : Buffer.concat(chunks).toString("utf8")))
+    req.on("error", () => resolve(null))
   })
 }
 
@@ -226,9 +239,9 @@ function openAIMessages(list) {
 
 const UPSTREAM_TIMEOUT_MS = 120 * 1000
 
-function upstreamFetch(url, init) {
+function upstreamFetch(url, init, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   return fetch(url, { ...init, signal: controller.signal })
     .finally(() => clearTimeout(timer))
 }
@@ -662,7 +675,20 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: { message: "not found" } }))
       return
     }
+    const contentLength = Number(req.headers["content-length"] || 0)
+    if (contentLength && contentLength > MAX_BODY_BYTES) {
+      res.writeHead(413, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
+      res.on("finish", () => req.destroy())
+      return
+    }
     const raw = await readBody(req)
+    if (raw === null) {
+      res.writeHead(413, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
+      res.on("finish", () => req.destroy())
+      return
+    }
     let body
     try {
       body = JSON.parse(raw)
