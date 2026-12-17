@@ -1,6 +1,6 @@
 {
   "version": "0.1.17",
   "url": "https://github.com/ZyxelCat/Bait/releases/download/v0.1.17/Bait-Base-Internet-Setup-0.1.17.exe",
-  "notes": "Радио: 44 станции, новый раздел «рок зарубежный» (Planet Rock, KLOS, 181.fm, Rock Antenne, Classic Rock 109, BBC Radio 6 Music и др.), русский рок (Maximum, Rock FM, Ultra, Искатель, Zaycev.FM, 101.ru), Ника FM (Калуга), станции Монреаля (CHOC 88.7, KracRadio, Stingray Classic Rock). HLS (.m3u8) теперь играет. Своё радио: вставь адрес потока, послушай и сохрани в любой раздел.",
+  "notes": "# Радио:\n- 44 станции\n- Новый раздел «рок зарубежный» (Planet Rock, KLOS, 181.fm, Rock Antenne, Classic Rock 109, BBC Radio 6 Music и др.)\n- Русский рок (Maximum, Rock FM, Ultra, Искатель, Zaycev.FM, 101.ru), Ника FM (Калуга), станции Монреаля (CHOC 88.7, KracRadio, Stingray Classic Rock).\n- HLS (.m3u8) теперь играет. Своё радио: вставь адрес потока, послушай и сохрани в любой раздел.\n\n# Программа установится поверх, беседы и настройки сохранятся",
   "sha256": "f697b36116bf2c78ce44e9d1aaf362e18ad1d47462194415743bd75dfcaefe8d"
 }

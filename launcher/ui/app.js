@@ -1275,20 +1275,62 @@ function mbText(n) {
   return n ? Math.round(n / 1048576) + " МБ" : "";
 }
 
+// описание обновления: строки «# Заголовок» — подзаголовки, «- пункт» — список
+function renderUpdNotes(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n");
+  const out = [];
+  let inList = false;
+  const closeList = () => {
+    if (inList) {
+      out.push("</ul>");
+      inList = false;
+    }
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      closeList();
+      continue;
+    }
+    if (/^#+\s+/.test(line)) {
+      closeList();
+      out.push('<div class="upd-h">' + esc(line.replace(/^#+\s+/, "")) + "</div>");
+      continue;
+    }
+    if (/^[-•*]\s+/.test(line)) {
+      if (!inList) {
+        out.push('<ul class="upd-ul">');
+        inList = true;
+      }
+      out.push("<li>" + esc(line.replace(/^[-•*]\s+/, "")) + "</li>");
+      continue;
+    }
+    closeList();
+    out.push('<div class="upd-p">' + esc(line) + "</div>");
+  }
+  closeList();
+  return out.join("");
+}
+
 function showUpdates(r) {
   if (!r || updBusy) return;
   const items = [];
   updReq = { app: false, components: [] };
   if (r.app && r.app.available) {
     updReq.app = true;
+    const notes = String(r.app.notes || "");
+    const notesHaveInstall = /установится поверх/i.test(notes);
+    const sizeLine = r.app.size ? '<div class="v upd-size">Скачать из интернета: ' + mbText(r.app.size) + "</div>" : "";
     items.push(
       '<div class="upd-item"><div class="t">Байт: ' +
         esc(r.app.current) +
         " → " +
         esc(r.app.latest) +
         "</div>" +
-        (r.app.notes ? '<div class="v">' + esc(r.app.notes) + "</div>" : "") +
-        '<div class="v">программа установится поверх, беседы и настройки сохранятся</div></div>',
+        sizeLine +
+        (notes ? '<div class="v upd-notes">' + renderUpdNotes(notes) + "</div>" : "") +
+        (notesHaveInstall ? "" : '<div class="v">программа установится поверх, беседы и настройки сохранятся</div>') +
+        "</div>",
     );
   }
   for (const c of r.components || []) {

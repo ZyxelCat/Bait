@@ -111,17 +111,39 @@ function download(url, dest, onProgress, redirects = 0) {
   });
 }
 
+// размер файла по ссылке (Content-Length), 0 если не узнали — не критично
+async function remoteSize(url, timeoutMs = 8000) {
+  try {
+    const res = await fetch(url, {
+      method: "HEAD",
+      redirect: "follow",
+      headers: { "User-Agent": "Bait-Updater" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return 0;
+    const n = Number(res.headers.get("content-length"));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
 // проверка версии Байта по update.json
 async function checkApp(current, feed) {
   const src = feed || DEFAULT_APP_FEED;
   const j = await readJson(src);
   const version = String((j && j.version) || "");
   if (!version) return { current, available: false, reason: "в источнике нет версии" };
+  const available = isNewer(version, current);
+  const url = String(j.url || "");
+  // сколько придётся скачать: спрашиваем размер установщика (только если обновление есть)
+  const size = available && url ? await remoteSize(url) : 0;
   return {
     current,
     latest: version,
-    available: isNewer(version, current),
-    url: String(j.url || ""),
+    available,
+    url,
+    size,
     notes: String(j.notes || ""),
     sha256: String(j.sha256 || ""),
   };
@@ -144,6 +166,7 @@ module.exports = {
   download,
   sha256,
   fileSize,
+  remoteSize,
   checkApp,
   checkComponents,
 };
