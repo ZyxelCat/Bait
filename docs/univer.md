@@ -1,11 +1,11 @@
 # Univer CLI — команды и ловушки
 
-CLI лежит в **`univer/univer-cli/`** (в бандле — `dist/Bait/univer/univer-cli/`). Это **Univer CLI 0.6.0** (`package.json`: `"bin": {"univer": "dist/bin.js"}`, `"type": "module"`, `engines: node >=24`). Назначение — agent-friendly авторинг и верификация офисного содержимого: создание/чтение `.univer`-файлов, импорт/экспорт XLSX/DOCX/PPTX, рендер в PNG/PDF, выполнение Facade-кода.
+CLI лежит в **`dist/Bait/univer/univer-cli/`** (в бандле — `dist/Bait/univer/univer-cli/`). Это **Univer CLI 0.6.0** (`package.json`: `"bin": {"univer": "dist/bin.js"}`, `"type": "module"`, `engines: node >=24`). Назначение — agent-friendly авторинг и верификация офисного содержимого: создание/чтение `.univer`-файлов, импорт/экспорт XLSX/DOCX/PPTX, рендер в PNG/PDF, выполнение Facade-кода.
 
 ## Где лежит и как запускать
 
-- Путь: `univer/univer-cli/dist/bin.js` (в собранном бандле — `dist/Bait/univer/univer-cli/dist/bin.js`).
-- Запуск: `node univer/univer-cli/dist/bin.js …` (или `npx univer …` после `npm install` — но в проекте это уже собранный артефакт, `node_modules/` рядом есть).
+- Путь: `dist/Bait/univer/univer-cli/dist/bin.js` (в собранном бандле — `dist/Bait/univer/univer-cli/dist/bin.js`).
+- Запуск: `node dist/Bait/univer/univer-cli/dist/bin.js …` (или `npx univer …` после `npm install` — но в проекте это уже собранный артефакт, `node_modules/` рядом есть).
 - Требование: **Node ≥ 24** (`engines` в package.json). На Linux (Omarchy) работает — это чистый Node, не Windows-рантайм.
 - Версия: `node dist/bin.js --version` → `0.6.0`.
 - Сборка: `dist/bin.js` (5.3 МБ) + `dist/chunks/*.js` (139 чанков), `dist/browser/` (headless-рендер: `index.html`, `assets/`, `collab-web/`, `render-runtime-client/`), `dist/daemon.js`, `dist/runtime-worker.js`, `dist/upgrade-worker.js`, `dist/skills/`.
@@ -105,8 +105,8 @@ CLI лежит в **`univer/univer-cli/`** (в бандле — `dist/Bait/unive
 ### 1. XLSX из CSV
 
 ```bash
-node univer/univer-cli/dist/bin.js import ./report.univer --file ./data.csv --type sheet --name "Отчёт" --formula-calculation forced --json
-node univer/univer-cli/dist/bin.js export ./report.univer ./report.xlsx --unit <unit-id> --sheet "Отчёт" --formula-calculation forced --json
+node dist/Bait/univer/univer-cli/dist/bin.js import ./report.univer --file ./data.csv --type sheet --name "Отчёт" --formula-calculation forced --json
+node dist/Bait/univer/univer-cli/dist/bin.js export ./report.univer ./report.xlsx --unit <unit-id> --sheet "Отчёт" --formula-calculation forced --json
 ```
 
 - `import --file` принимает локальный путь или HTTP(S) URL (XLS/XLSX/XLSM/CSV/TSV/DOC/DOCX/PPT/PPTX).
@@ -116,8 +116,8 @@ node univer/univer-cli/dist/bin.js export ./report.univer ./report.xlsx --unit <
 ### 2. DOCX (документ)
 
 ```bash
-node univer/univer-cli/dist/bin.js import ./letter.univer --file ./draft.docx --type doc --name "Письмо" --json
-node univer/univer-cli/dist/bin.js export ./letter.univer ./letter.docx --unit <unit-id> --json
+node dist/Bait/univer/univer-cli/dist/bin.js import ./letter.univer --file ./draft.docx --type doc --name "Письмо" --json
+node dist/Bait/univer/univer-cli/dist/bin.js export ./letter.univer ./letter.docx --unit <unit-id> --json
 ```
 
 - `--type doc` (не `document` — CLI принимает `sheet|base|doc|slide`).
@@ -125,9 +125,9 @@ node univer/univer-cli/dist/bin.js export ./letter.univer ./letter.docx --unit <
 ### 3. Чтение таблицы (инспект + диапазон)
 
 ```bash
-node univer/univer-cli/dist/bin.js inspect workbook ./report.univer --json
-node univer/univer-cli/dist/bin.js inspect worksheet ./report.univer --worksheet <selector> --unit <unit-id> --json
-node univer/univer-cli/dist/bin.js inspect range ./report.univer --worksheet <selector> B2:H40 --unit <unit-id> --json
+node dist/Bait/univer/univer-cli/dist/bin.js inspect workbook ./report.univer --json
+node dist/Bait/univer/univer-cli/dist/bin.js inspect worksheet ./report.univer --worksheet <selector> --unit <unit-id> --json
+node dist/Bait/univer/univer-cli/dist/bin.js inspect range ./report.univer --worksheet <selector> B2:H40 --unit <unit-id> --json
 ```
 
 - `inspect` цели: `workbook|worksheet|range|document|paragraph|presentation|slide|base|board|board-element`.
@@ -136,14 +136,14 @@ node univer/univer-cli/dist/bin.js inspect range ./report.univer --worksheet <se
 ### 4. PDF (печать Unit)
 
 ```bash
-node univer/univer-cli/dist/bin.js print-pdf ./slides.univer ./slides.pdf --unit <unit-id> --json
+node dist/Bait/univer/univer-cli/dist/bin.js print-pdf ./slides.univer ./slides.pdf --unit <unit-id> --json
 ```
 
 ### 5. PNG (скриншот диапазона листа / слайдов)
 
 ```bash
-node univer/univer-cli/dist/bin.js screenshot ./report.univer --unit <unit-id> --sheet "Отчёт" --range B2:H40 --out ./screenshots --scale 1 --padding 8 --json
-node univer/univer-cli/dist/bin.js screenshot ./slides.univer --unit <unit-id> --pages 1,3-5,cover --contact-slide --tile 4x2 --out ./screenshots --json
+node dist/Bait/univer/univer-cli/dist/bin.js screenshot ./report.univer --unit <unit-id> --sheet "Отчёт" --range B2:H40 --out ./screenshots --scale 1 --padding 8 --json
+node dist/Bait/univer/univer-cli/dist/bin.js screenshot ./slides.univer --unit <unit-id> --pages 1,3-5,cover --contact-slide --tile 4x2 --out ./screenshots --json
 ```
 
 - `--pages` принимает `1,3-5,cover` или `all`; `--contact-slide` + `--tile <cols>x<rows>` — контактный слайд-сетка.
@@ -160,7 +160,7 @@ node univer/univer-cli/dist/bin.js screenshot ./slides.univer --unit <unit-id> -
 
 ## Что НЕ трогать
 
-- `univer/univer-cli/dist/` (bin.js, chunks/, browser/, daemon.js) — собранный бандл, не пересобирать.
-- `univer/univer-cli/node_modules/` — зависимости (в т.ч. `zod/v4`, `puppeteer-core`, `libsql`), не править.
+- `dist/Bait/univer/univer-cli/dist/` (bin.js, chunks/, browser/, daemon.js) — собранный бандл, не пересобирать.
+- `dist/Bait/univer/univer-cli/node_modules/` — зависимости (в т.ч. `zod/v4`, `puppeteer-core`, `libsql`), не править.
 - `package.json`/версию/`update.json` — зона Байта.
 - На Linux CLI только читает/пишет `.univer` и гоняет headless-рендер — Windows-бинарники не нужны.
