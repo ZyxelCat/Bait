@@ -132,3 +132,33 @@ torch.hub.load('snakers4/silero-models', 'silero_tts', language='ru', speaker='v
 - `python.exe`, `python311.dll`, `*.pyd`, `vcruntime*.dll` — рантайм, не править.
 - `Scripts/*.exe` — обёртки, не пересобирать.
 - Версия/установщик/update.json — зона Байта.
+
+## Устранение проблем (#36)
+
+Симптом → причина → что делать. Проверяемо на Windows (это Windows-рантайм; на Linux — только чтение/док).
+
+### torch / «не импортируется torch» при TTS
+- Причина: `voice-runtime/` — embedded Python **без** site-packages системы (`python311._pth` изолирует). TTS (`silder_tts` / `torch.hub.load`) требует torch в embedded-пакете; `requirements.txt` у silero — только `torch`. ASR (`vosk-transcriber.exe`) torch НЕ нужен.
+- Что делать: проверить `voice-runtime\python.exe -c "import torch"` на Windows. Если «no module named torch» — torch не установлен в embedded-пакет (ожидаемо в сборке без TTS); это не баг доки/кода. Не ставить в системный Python (правило рантайма).
+
+### model-en / «модель не найдена»
+- В корне `voice-runtime/` **нет** `model-en/`. Английская модель — `model-small-en/` (10.38/9.85 WER, 0.11xRT); русская — `model/` (WER 11.79–31.97). Ошибка «model-en not found» не означает поломку — неправильный путь из старых док.
+- Русская директория с `am/`, `conf/`, `graph/`, `ivector/` + README с WER — корректна; отсутствие `model-en` — по дизайну.
+
+### python311._pth / «не видит site-packages»
+- 46 байт `_pth` намеренно изолируют embedded-интерпретатор от системного Python. Поведение нормальное, чинить не нужно. Если нужен системный пакет — это конец правила «ничего не ставить в систему»; не делайте этого без явной необходимости (зона Байта).
+
+### shebang srt-* / vosk-transcriber.exe на Linux
+- shebang скриптов `C:\BaitDev\voice-runtime\python.exe` — Windows-путь; на Linux не исполняются напрямую (проверять на Windows). `.exe`-обёртки (`vosk-transcriber.exe`, `torchrun.exe`) — Zip с prepended data (`file` → «Zip archive, with extra data prepended»), не PE-исполняемые на Linux — тоже Windows.
+
+### WAV 16 кГц моно / «пустой результат ASR»
+- ASR (Vosk/Kaldi) ждёт WAV 16 кГц моно. Не 44.1 кГц, не стерео — результаты пустые/плохие без явной ошибки. Проверить: `ffprobe -v error -show_entries stream=codec_name,sample_rate,channels -of default=noprint_wrappers=1 <файл>` (ffmpeg/ в проекте есть).
+- Вход/выход: `voice-runtime\Scripts\vosk-transcriber.exe <вход.wav> [выход.txt]`; модель аргумент/конфиг (папка `model/` или `model-small-en/`).
+
+### Ничего не слушает порт — это не отказ
+- voice-runtime не открывает сетевых портов (CLI/библиотека, stdin/stdout/файлы). «Нет порта 11436» в voice-runtime — ожидаемо; 11436/11435 — это `app/proxy.mjs`, другой компонент (см. docs/proxy.md §"Порты").
+
+### Что НЕ проверено (не выдавать за рабочее)
+- Реальный прогон `vosk-transcriber.exe` на WAV (нужны Windows + WAV 16кГц моно) — в этой сессии выполнялось только чтение структуры каталога.
+- Синтез `silero_tts` (нужен torch в embedded) — не выполнялся; описано по коду `silero.py` (193 строки) и `hubconf.py`.
+- `srt-*` утилиты правкой не трогать (shebang Windows, стандарты).
