@@ -657,12 +657,27 @@ const server = http.createServer(async (req, res) => {
       res.end(t)
       return
     }
+    if (req.method === "GET" && req.url.includes("/health")) {
+      let upstreamOk = false
+      try {
+        const pr = await upstreamFetch(`${OLLAMA}/v1/models`, { method: "GET" })
+        upstreamOk = pr.ok
+      } catch { upstreamOk = false }
+      res.writeHead(200, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ ok: true, engine: ENGINE, upstream: upstreamOk ? "ok" : "down" }))
+      return
+    }
     if (req.method !== "POST" || !req.url.includes("/chat/completions")) {
       res.writeHead(404, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "not found" } }))
       return
     }
     const raw = await readBody(req)
+    if (raw.length > 5 * 1024 * 1024) {
+      res.writeHead(413, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
+      return
+    }
     let body
     try {
       body = JSON.parse(raw)
