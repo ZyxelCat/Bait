@@ -225,10 +225,11 @@ function openAIMessages(list) {
 }
 
 const UPSTREAM_TIMEOUT_MS = 120 * 1000
+const HEALTH_PROBE_MS = 2000
 
-function upstreamFetch(url, init) {
+function upstreamFetch(url, init, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   return fetch(url, { ...init, signal: controller.signal })
     .finally(() => clearTimeout(timer))
 }
@@ -657,14 +658,14 @@ const server = http.createServer(async (req, res) => {
       res.end(t)
       return
     }
-    if (req.method === "GET" && req.url.includes("/health")) {
+    if (req.method === "GET" && req.url === "/health") {
       let upstreamOk = false
       try {
-        const pr = await upstreamFetch(`${OLLAMA}/v1/models`, { method: "GET" })
+        const pr = await upstreamFetch(`${OLLAMA}/v1/models`, { method: "GET" }, HEALTH_PROBE_MS)
         upstreamOk = pr.ok
       } catch { upstreamOk = false }
       res.writeHead(200, { "Content-Type": "application/json" })
-      res.end(JSON.stringify({ ok: true, engine: ENGINE, upstream: upstreamOk ? "ok" : "down" }))
+      res.end(JSON.stringify({ ok: true, engine: ENGINE, upstreamOk }))
       return
     }
     if (req.method !== "POST" || !req.url.includes("/chat/completions")) {
