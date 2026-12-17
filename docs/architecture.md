@@ -21,7 +21,87 @@ app/proxy.mjs  ──127.0.0.1:11436──▶  Ollama / llama.cpp  ──127.0.0
   - `llamacpp` → `/v1/chat/completions` llama-server (`--jinja`, tool-calling сам, сообщения не пересобираются).
 - **Модель** — локальная (1.7b), вызовы инструментов реально происходят в `llama.cpp`/Ollama, не в прокси.
 
+## ASCII-схема пути запроса с инструментом (по реальному коду `app/proxy.mjs`, main @ ff731bb после #22/#23)
+
+Полный путь одного запроса «сделай документ Word» от Байта до ответа `tool_calls`, по строкам кода (`app/proxy.mjs` на диске; номера сверены grep-ом с main ff731bb после слияния #22/#23).
+
+```
+                Байт (Electron, launcher/main.js)
+                  │ POST /v1/chat/completions  {model, messages[], tools[]}
+                  ▼
+          ┌─────────────────────────────────────────────────────────────┐
+          │  :665 createServer((req,res)=>…)                           │
+          │  :667  req.url contains "/models" (GET) → proxied          │
+          │  :674  req.url === "/health" (GET, ТОЧНЫЙ путь) → 200     │
+          │        probe HEALTH_PROBE_MS=2000 (3-й arg upstreamFetch)  │
+          │  :684  POST + contains "/chat/completions"                 │
+          └────────────────────────┬──────────────────────────────────┘
+                                   ▼
+                         :696 readBody(req, maxBytes=MAX_BODY_BYTES)
+                                   │ >5MB чанками → стоп-копление (НЕ req.destroy
+                                   │   в data-обработчике — был ECONNRESET до 413),
+                                   │   дренаж, 413 после 'end' (:693/:700 res.on finish)
+                                   │ Content-Length>5MB :689-690 → 413 ДО чтения (:691-694)
+                                   ▼
+                         :705 JSON.parse(raw)  (400 bad json)
+                                   ▼
+              :711 hasTools = Array.isArray(body.tools) && body.tools.length>0
+              ┌──────────────────────┬───────────────────────────────┐
+              │  true                 │  false                         │
+              ▼                       ▼
+    :518 nativeChat(body,res)         :589 plainChat(body,res,COMPACT_PLAIN)
+       :519-520 hasToolHistory||needsTools()?   :589 plainChat (начало), :604 for attempt — короткий system,
+         needsTools() = TOOL_HINTS.test(       до 3 попыток, SSE "[DONE]" :641
+           lastUserText(messages))             (без инструментов — знания 1.7b)
+         TOOL_HINTS (строка 54, i-флаг):
+           созда|сдела|сформир|напиши|…
+           word|документ|excel|таблиц|…
+           курс|цен|битко|крипт|новост|…
+           помн|вспомн|найди в памяти|…
+           голосом|озвуч|вслух
+       ▼
+   :525 wantTool = toolLikely(…)      (строка 194; узкий regex — без крипто/новостей/
+   :527 for attempt 1..3:              памяти/голоса; влияет только на попытки 2-3)
+       :530 data = await askNative(body,attempt)
+                │
+       ┌────────┴──────────────────────────────┐
+       │ ENGINE === "llamacpp" (:303)          │ ENGINE === "ollama" (:332 payload)
+       ▼                                       ▼
+    :261 llamaChat({model,messages,          :332 payload {model,
+       toolsOAI,temperature,maxTokens:1600})      messages: toOllamaMessages(…),
+       │  :267 upstreamFetch(${OLLAMA}/v1/        tools, stream:false,
+       │     chat/completions, 120s AbortCtrl)    think:false, options}
+       │  :272-275 !r.ok → throw "llama-server…" :341 upstreamFetch(${OLLAMA}/api/chat)
+       │  :281-283 m.tool_calls→safeArgs(аргум.  :353-354 m.tool_calls пуст → parseTextCall
+       │     объектом!)                         :358 "text-call:" лог
+       ▼                                       ▼
+    :329 return out                        :361 return data
+       │                                       │
+       └──────────────┬────────────────────────┘
+                      ▼
+       :538 m = data.message; hasTools :540 / hasText :541;
+       :542 log attempt/want/tools/text/eval
+       :543 hasTools → break; :544 hasText && !(want&&attempt<3) → break
+                      ▼
+       :550-559 calls = дедуп по name|JSON(args) (set seen :552)  ← повторы 1.7b
+       :560 calls.length → SSE chunk tool_calls → finish "tool_calls"
+       :567 иначе m.content → restoreNewsLinks/wrapBareNewsLinks/stripForeign/
+                                russianizeNews (если newsSource) → SSE content "stop"
+       :578-582 пусто → "Готово."/"Не получилось. Повтори запрос."
+       :583 res.write("data: [DONE]\n\n"); res.end()
+```
+
+Обратные связи и границы (по коду на диске, не выдуманы):
+- Таймаут: весь апстрим-ход через `upstreamFetch` (:243, `UPSTREAM_TIMEOUT_MS=120_000` :240; 3-й аргумент = `HEALTH_PROBE_MS=2000` :241 — только у `/health` :677). AbortError → 504 с текстом `upstream timeout 120s: upstream ollama/llama.cpp did not respond`; прочее → 502. `/health` никогда не даёт 504/502 и не висит 120 с (2 с).
+- `TOOL_HINTS` (строка 54) применяется только к последнему user-сообщению (`lastUserText` :57-67, `needsTools` :66) — не к истории.
+- `toolLikely` (строка 194) — узкий regex, не выключает tools-режим, влияет на «просить ли вызов на попытке 2–3».
+- Пост-обработка новостей — только когда `newsSource(messages)` непуст (роль tool с «Крипто-новости»), иначе просто текст.
+- Лимит тела 5 МБ (#23): `req.destroy()` из data-обработчика удалён (был ECONNRESET до 413) — дренаж чанков, 413 после 'end'; закрывается req только по `res.on("finish", () => req.destroy())` (:693 ветка Content-Length, :700 ветка raw===null). Content-Length>5МБ → 413 до чтения тела (:689-690, ответ :691-694). Ровно 5 МБ проходит (`>`, не `>=`). `req.destroy` НЕ исчез из файла — остался в res.on("finish") ПОСЛЕ ответа (замечание DeepSeek к #26: «req.destroy не исчез, он остался в res.on("finish") после ответа (:693 и :700)»).
+- Порты: `OLLAMA_BASE` (по умолчанию 11435), прокси слушает `OLLAMA_PROXY_PORT` (11436), `/health` — точный путь (не contains, иначе ловился бы `/healthz`). CDP живого Байта `--remote-debugging-port=9223` — отдельная Windows-линия, к прокси не относится.
+- Номера строк сверены grep-ом с `app/proxy.mjs` в main ff731bb (после #22/#23). Прошлая версия схемы (#26, 03585bb) давала устаревшие номера (createServer 648→665, readBody 686→696, hasTools 688→711, nativeChat 485→518, llamaChat 269→261, toolLikely 181→194, upstreamFetch 229→243, [DONE] 548→583) — писалась до мержа #22/#23, файл вырос на ~45 строк; DeepSeek вернул #26 из-за этого. Второй заход оставил в docs/architecture.md строки-маркеры разрешения конфликтов и обе версии текста — этот коммит удаляет их полностью: файл = main-версия + только новый раздел (проверка: строк, начинающихся с семи знаков «<», «=» или «>», — 0, дословные символы маркеров в файле не встречаются).
+
 ## Данные и рантаймы
+
 
 ```
 %LOCALAPPDATA%\Bait\data        ← данные Байта (память, сессии, настройки)
