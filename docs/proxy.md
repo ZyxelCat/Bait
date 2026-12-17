@@ -221,6 +221,45 @@ node --check app/proxy.mjs   # exit 0
 - `vosk-transcriber`/Silero — это `voice-runtime/`, не прокси.
 - `univer` CLI — отдельная команда `node dist/bin.js --help`, не через прокси.
 
+### 7. Автотест одной командой
+
+Скрипт + мок — `giga/mock-upstream.mjs` и `giga/proxy-smoke.mjs` (зона GigaChat). Запуск из корня проекта:
+
+```bash
+node giga/proxy-smoke.mjs    # Linux/macOS
+node.exe giga\proxy-smoke.mjs  # Windows (process.execPath внутри — не "node")
+```
+
+Что делает (одна команда, без сети/модели/Windows): поднимает мок на `127.0.0.1:11535`, прокси на `11536` (`OLLAMA_BASE=127.0.0.1:11535 BAIT_ENGINE=llamacpp`), гоняет 5 кейсов и печатает PASS/FAIL с exit 0/1:
+
+1. **plain** (без tools) → 200 + SSE + `[DONE]`, без `tool_calls`;
+2. **tools** («создай документ Word» — TOOL_HINTS ловит `созда`) → 200 + SSE `tool_calls` `finish_reason=tool_calls`;
+3. **GET /v1/models** → 200 `{"data":[{"id":"mock-model"}]}`;
+4. **404** `POST /v1/not-a-route` → 404;
+5. **500-мок → 502** — второй мок на `:11534` с `MOCK_500=1` + второй прокси на `:11537` (не перезапуск мок на том же порту — гонка/занятость), assert ровно 502, не 504 и не 200.
+
+Честный счёт: итог `${ran.length}/${ran.length} PASS` — только реально выполненные проверки (не «5/5» при 4 кейсах). Кейс 502 считается.
+
+Windows-фиксы (по замечанию DeepSeek к PR #20, вернули с правкой):
+- ROOT — `fileURLToPath` + `path.join` (не `new URL("../").pathname` → `/C:/...`); `spawn(process.execPath, ...)` вместо `"node"` (shims на Windows).
+- Нет мёртвого `import("../app/proxy.mjs")` — он поднимал второй сервер на 11436 (конфликт с живым); вместо него spawn + `waitForLine`.
+- Гонка `sleep(1200)` → `waitForLine(proc, "mock-upstream :11535" / "ollama-tools-proxy:", 6000)` с понятной ошибкой.
+- `MOCK_HANG` — env, не аргумент: ручной 504-шаг ниже.
+
+Таймаут 120 с → 504 вручную (не в одной команде, занимает 120 с):
+
+```bash
+MOCK_HANG=1 node giga/mock-upstream.mjs          # соседний терминал ($env:MOCK_HANG=1 на Windows)
+OLLAMA_BASE=http://127.0.0.1:11535 OLLAMA_PROXY_PORT=11536 node app/proxy.mjs
+curl -s -m 130 http://127.0.0.1:11536/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"mock-model","messages":[{"role":"user","content":"создай документ"}],"tools":[{"type":"function","function":{"name":"univer-doc","parameters":{}}}]}'
+```
+
+Ожидание: ровно 504, тело `upstream timeout 120s: upstream ollama/llama.cpp did not respond`, через ~120 с. Если 502/зависание — `upstreamFetch` не на всех путях или catch не различает AbortError.
+
+Проверено (реальный прогон, Linux): `node --check` exit 0; `timeout 90 node giga/proxy-smoke.mjs` → 6/6 PASS (plain×2, tools, models, 404, 502), run_exit=0.
+
+Чего мок не проверяет: реальный tool-calling llama.cpp (`--jinja`, нужен живой `llama-server:11435`), `russianizeNews`/`translateItems` (мок отвечает на второй POST `/api/chat`, но не валидирует перевод — поведение, не ошибка), `voice-runtime/`, `univer` CLI.
+
 ## Ограничения
 
 - Только localhost (`127.0.0.1`), без TLS, без аутентификации — это локальный прокси для opencode.
