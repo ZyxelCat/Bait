@@ -631,6 +631,7 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
         // зависший апстрим: НЕ глотать в «200 пусто» — это 504 (#28 зам. DeepSeek п.7:
         // plain-catch обязан отличать AbortError и отдавать 504, иначе 120с зависание = 200-empty)
         log("plain upstream abort: " + String(e))
+        res.setHeader("Connection", "close")
         res.writeHead(504, { "Content-Type": "application/json" })
         res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
         return
@@ -641,6 +642,7 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
         d = { message: { content: "" } }
       } else {
         log("plain ollama error: " + String(e))
+        res.setHeader("Connection", "close")
         res.writeHead(502, { "Content-Type": "application/json" })
         res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
         return
@@ -706,6 +708,7 @@ const server = http.createServer(async (req, res) => {
     }
     const contentLength = Number(req.headers["content-length"] || 0)
     if (contentLength && contentLength > MAX_BODY_BYTES) {
+      res.setHeader("Connection", "close") // 413: корректно закрыть keep-alive (нет обрыва сокета под Node 19+; флейк ECONNRESET #39 кейсы 10/11)
       res.writeHead(413, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
       res.on("finish", () => req.destroy())
@@ -713,6 +716,7 @@ const server = http.createServer(async (req, res) => {
     }
     const raw = await readBody(req)
     if (raw === null) {
+      res.setHeader("Connection", "close")
       res.writeHead(413, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "request body too large (5 MB)" } }))
       res.on("finish", () => req.destroy())
