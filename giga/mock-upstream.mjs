@@ -56,18 +56,20 @@ const server = http.createServer(async (req, res) => {
     return
   }
 
-  if (req.method === "POST" && (req.url.includes("/v1/chat/completions") || req.url.includes("/api/chat"))) {
-    if (FAIL500) {
-      res.writeHead(500, { "Content-Type": "text/plain" })
-      res.end("boom")
-      return
-    }
+  if (req.method === "POST" && req.url.includes("/api/chat")) {
+    // /api/chat — Ollama-формат {model, message:{role,content}, done} (#48/DeepSeek п.4: plainChat ждёт m.message.content, не choices)
+    if (FAIL500) { res.writeHead(500, { "Content-Type": "text/plain" }); res.end("boom"); return }
+    const ollamaPlain = "мок-ответ plain (ollama)"
+    res.writeHead(200, { "Content-Type": "application/json" })
+    res.end(JSON.stringify({ model: "mock-model", message: { role: "assistant", content: ollamaPlain }, done: true }))
+    return
+  }
+  if (req.method === "POST" && req.url.includes("/v1/chat/completions")) {
+    if (FAIL500) { res.writeHead(500, { "Content-Type": "text/plain" }); res.end("boom"); return }
     const raw = await bodyText(req)
     let body = {}
     try { body = JSON.parse(raw) } catch {}
-    // /api/chat (plain-режим Ollama) — всегда текст, не tool_calls
-    const isApiChat = req.url.includes("/api/chat")
-    const hasTools = !isApiChat && Array.isArray(body?.tools) && body.tools.length > 0
+    const hasTools = Array.isArray(body?.tools) && body.tools.length > 0
     const reply = {
       id: "chatcmpl-mock",
       object: "chat.completion",
@@ -78,7 +80,7 @@ const server = http.createServer(async (req, res) => {
           index: 0,
           message: hasTools
             ? { role: "assistant", content: "", tool_calls: [{ id: "call_mock", type: "function", function: { name: "univer-doc", arguments: "{}" } }] }
-            : { role: "assistant", content: isApiChat ? "мок-ответ plain" : "мок-ответ без инструментов" },
+            : { role: "assistant", content: "мок-ответ без инструментов" },
           finish_reason: hasTools ? "tool_calls" : "stop",
         },
       ],

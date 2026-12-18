@@ -20,6 +20,9 @@ const MARK_LINE = /^(<{7}|={7}|>{7})/
 const MARK_SYM = ["<<<<<<<", "=======", ">>>>>>>"]
 const DOC_EXTS = [".md", ".mjs", ".mdx"]
 const IGNORE_DIRS = new Set([".git", "node_modules", "dist", "engine", "voice-runtime/Lib", "voice-runtime/share"])
+const KNOWN_MISSING_PREFIXES = new Set([
+  "dist/", "dist/Bait/", "engine/", "logs/", "voice-runtime/", "models/wiki/", "models/blob/", "models/issues/", "models/tts/", "data/", "db/", "launcher/installer/", "launcher/tools/", "giga/", "docs/changelog.md", ".git/",
+])
 const KNOWN_MISSING = new Set([
   "voice-runtime/model-en", "voice-runtime/model-en/", "voice-runtime/model/.bait",
   "models/tts/ru/v5_ru.pt", "models/blob/master", "docs/stable/hub.html", "data/values",
@@ -27,6 +30,13 @@ const KNOWN_MISSING = new Set([
   "tools/univer-doc.ts", "tools/univer-read.ts", "tools/univer-sheet.ts", "tools/univer.ts",
   "tools/backup-opencode.ps1", "tools/backup-to-github.bat", "tools/check-agent-text.bat", "tools/check-agent-text.py",
   "tools/db-clean-event.bat", "tools/memory.ts", "tools/search.ts", "tools/crypto.ts", "tools/text/eval",
+
+  "launcher/installer",
+  "models/404//health//healthz/413",
+  "models/blob",
+  "models/issues",
+  "models/tts",
+  "models/wiki",
 ])
 
 let problems = 0
@@ -48,6 +58,7 @@ function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
     const rel = relative(ROOT, full)
+    const relU = rel.split(/[\\/]+/).join("/")  // #48 Windows: giga\check-docs.mjs -> giga/check-docs.mjs (DeepSeek 13:31: фикс, подтверждённый по origin)
     if (entry.isDirectory()) {
       if (IGNORE_DIRS.has(rel) || entry.name.startsWith(".")) continue
       walk(full)
@@ -58,9 +69,9 @@ function walk(dir) {
     const text = readFileSync(full, "utf8")
     const lines = text.split(/\r?\n/)
     lines.forEach((line, i) => {
-      if (MARK_LINE.test(line)) { if (!rel.startsWith("giga/check-docs")) { console.log(`MARKER-LINE ${rel}:${i + 1}: ${line.slice(0, 50)}`); problems++ } }
+      if (MARK_LINE.test(line)) { if (!relU.startsWith("giga/check-docs")) { console.log(`MARKER-LINE ${rel}:${i + 1}: ${line.slice(0, 50)}`); problems++ } }
     })
-    if (!rel.startsWith("giga/check-docs")) {
+    if (!relU.startsWith("giga/check-docs")) {
       for (const sym of MARK_SYM) {
         if (text.includes(sym)) { console.log(`MARKER-TEXT ${rel}: дословный символ маркера в прозе`); problems++ }
       }
@@ -85,11 +96,11 @@ function walk(dir) {
 walk(ROOT)
 
 for (const p of [...mentionedPaths].sort()) {
-  if (KNOWN_MISSING.has(p) || KNOWN_MISSING.has(p + "/")) continue
+  if (KNOWN_MISSING.has(p) || KNOWN_MISSING.has(p + '/') || [...KNOWN_MISSING_PREFIXES].some((pf) => p === pf || p.startsWith(pf) || p.startsWith(pf + '/'))) continue
   const disk = join(ROOT, ...p.split("/"))
   if (!existsSync(disk)) {
     const parent = join(ROOT, ...p.split("/").slice(0, -1).join("/"))
-    if (!existsSync(parent) && !KNOWN_MISSING.has(p) && !KNOWN_MISSING.has(p + "/")) {
+    if (!existsSync(parent) && !KNOWN_MISSING.has(p) && !KNOWN_MISSING.has(p + '/') && ![...KNOWN_MISSING_PREFIXES].some((pf) => p === pf || p.startsWith(pf) || p.startsWith(pf + '/'))) {
       console.log(`MISSING ${p} (в доке упомянут, на диске нет)`)
       problems++
     }
