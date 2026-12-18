@@ -58,6 +58,7 @@ function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
     const rel = relative(ROOT, full)
+    const relU = rel.split(/[\\/]+/).join("/")  // #48 Windows: giga\check-docs.mjs -> giga/check-docs.mjs (DeepSeek 13:31: фикс, подтверждённый по origin)
     if (entry.isDirectory()) {
       if (IGNORE_DIRS.has(rel) || entry.name.startsWith(".")) continue
       walk(full)
@@ -68,9 +69,9 @@ function walk(dir) {
     const text = readFileSync(full, "utf8")
     const lines = text.split(/\r?\n/)
     lines.forEach((line, i) => {
-      if (MARK_LINE.test(line)) { if (!rel.startsWith("giga/check-docs")) { console.log(`MARKER-LINE ${rel}:${i + 1}: ${line.slice(0, 50)}`); problems++ } }
+      if (MARK_LINE.test(line)) { if (!relU.startsWith("giga/check-docs")) { console.log(`MARKER-LINE ${rel}:${i + 1}: ${line.slice(0, 50)}`); problems++ } }
     })
-    if (!rel.startsWith("giga/check-docs")) {
+    if (!relU.startsWith("giga/check-docs")) {
       for (const sym of MARK_SYM) {
         if (text.includes(sym)) { console.log(`MARKER-TEXT ${rel}: дословный символ маркера в прозе`); problems++ }
       }
