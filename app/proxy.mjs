@@ -664,14 +664,15 @@ async function plainProxy(body, res) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.method === "GET" && req.url.includes("/models")) {
+    const pathname = req.url.split("?")[0]
+    if (req.method === "GET" && pathname === "/v1/models") {
       const r = await upstreamFetch(`${OLLAMA}/v1/models`)
       const t = await r.text()
       res.writeHead(r.status, { "Content-Type": "application/json" })
       res.end(t)
       return
     }
-    if (req.method === "GET" && req.url === "/health") {
+    if (req.method === "GET" && pathname === "/health") {
       let upstreamOk = false
       try {
         const pr = await upstreamFetch(`${OLLAMA}/v1/models`, { method: "GET" }, HEALTH_PROBE_MS)
@@ -681,7 +682,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, engine: ENGINE, upstreamOk }))
       return
     }
-    if (req.method !== "POST" || !req.url.includes("/chat/completions")) {
+    if (req.method !== "POST" || pathname !== "/v1/chat/completions") {
       res.writeHead(404, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "not found" } }))
       return
