@@ -696,7 +696,7 @@ const server = http.createServer(async (req, res) => {
         upstreamOk = pr.ok
       } catch { upstreamOk = false }
       res.writeHead(200, { "Content-Type": "application/json" })
-      res.end(JSON.stringify({ ok: true, engine: ENGINE, upstreamOk }))
+      res.end(JSON.stringify({ ok: true, engine: ENGINE, upstreamOk, uptimeSec: Math.floor(process.uptime()), port: PORT }))
       return
     }
     if (req.method !== "POST" || pathname !== "/v1/chat/completions") {
