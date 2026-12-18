@@ -223,7 +223,58 @@ async function archiveSearch(query, limit = 6) {
 }
 
 // ---------- своя папка ----------
-const AUDIO_DONE = new Map(); // file -> { mtime, size, title, artist }
+const AUDIO_DONE = new Map(); // file -> { mtime, size, title, artist, bitrate, duration }
+
+// битрейт (кбит/с) и длительность mp3 по первому кадру — для заголовка и списка треков
+const MP3_BR_V1L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
+const MP3_BR_V2L3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
+const MP3_SR = { 1: [44100, 48000, 32000], 2: [22050, 24000, 16000], 2.5: [11025, 12000, 8000] };
+
+function mp3Info(file) {
+  // формат определяем только у mp3: в aac/ogg похожие байты дают ложный кадр
+  if (path.extname(String(file)).toLowerCase() !== ".mp3") return { bitrate: 0, duration: 0 };
+  let fd = null;
+  try {
+    fd = fs.openSync(file, "r");
+    const size = fs.fstatSync(fd).size;
+    const head = Buffer.alloc(10);
+    fs.readSync(fd, head, 0, 10, 0);
+    let off = 0;
+    if (head.toString("latin1", 0, 3) === "ID3") {
+      const tagSize = ((head[6] & 0x7f) << 21) | ((head[7] & 0x7f) << 14) | ((head[8] & 0x7f) << 7) | (head[9] & 0x7f);
+      off = 10 + Math.max(0, tagSize);
+    }
+    const buf = Buffer.alloc(65536);
+    const n = fs.readSync(fd, buf, 0, buf.length, off);
+    for (let i = 0; i + 4 <= n; i++) {
+      if (buf[i] !== 0xff) continue;
+      const b1 = buf[i + 1];
+      if ((b1 & 0xe0) !== 0xe0) continue;
+      const verBits = (b1 >> 3) & 3; // 3 = MPEG1, 2 = MPEG2, 0 = MPEG2.5
+      const layerBits = (b1 >> 1) & 3; // 1 = Layer III (mp3)
+      if (verBits === 1 || layerBits !== 1) continue;
+      const b2 = buf[i + 2];
+      const brIdx = (b2 >> 4) & 0xf;
+      const srIdx = (b2 >> 2) & 3;
+      if (brIdx === 0 || brIdx === 15 || srIdx === 3) continue;
+      const ver = verBits === 3 ? 1 : verBits === 2 ? 2 : 2.5;
+      const bitrate = (ver === 1 ? MP3_BR_V1L3 : MP3_BR_V2L3)[brIdx];
+      const sr = MP3_SR[ver][srIdx];
+      if (!bitrate || !sr) continue;
+      const audioBytes = Math.max(0, size - off);
+      return { bitrate, duration: Math.round((audioBytes * 8) / (bitrate * 1000)) };
+    }
+    return { bitrate: 0, duration: 0 };
+  } catch {
+    return { bitrate: 0, duration: 0 };
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
 
 function decodeId3Text(buf) {
   if (!buf || !buf.length) return "";
@@ -313,14 +364,21 @@ function trackFromFile(file) {
   const cached = AUDIO_DONE.get(file);
   let title = "";
   let artist = "";
+  let bitrate = 0;
+  let duration = 0;
   if (cached && st && cached.mtime === st.mtimeMs && cached.size === st.size) {
     title = cached.title;
     artist = cached.artist;
+    bitrate = cached.bitrate || 0;
+    duration = cached.duration || 0;
   } else {
     const tags = readTags(file);
     title = tags.title || "";
     artist = tags.artist || "";
-    if (st) AUDIO_DONE.set(file, { mtime: st.mtimeMs, size: st.size, title, artist });
+    const info = mp3Info(file);
+    bitrate = info.bitrate;
+    duration = info.duration;
+    if (st) AUDIO_DONE.set(file, { mtime: st.mtimeMs, size: st.size, title, artist, bitrate, duration });
   }
   if (!title) {
     // «Исполнитель - Название» в имени файла
@@ -339,7 +397,8 @@ function trackFromFile(file) {
     title,
     artist: artist || album,
     album,
-    duration: 0,
+    duration,
+    bitrate,
     art: "",
     page: "",
     url: pathToFileURL(file).href,

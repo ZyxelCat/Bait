@@ -593,6 +593,10 @@ window.bait.onChat((ev) => {
     alarmStopBeep();
     return;
   }
+  if (ev.type === "voice-hotkey") {
+    startVoiceInput();
+    return;
+  }
   if (ev.type === "voice") {
     if (ev.kind === "listening") stateEl.textContent = "слушаю…";
     else if (ev.kind === "done") stateEl.textContent = "готов";
@@ -987,7 +991,8 @@ Promise.all([window.bait.sessionsCurrent(), window.bait.sessionsList()]).then(([
 });
 document.getElementById("openLogBtn").onclick = () => window.bait.openLog();
 document.getElementById("quit").onclick = () => window.bait.quit();
-document.getElementById("mic").onclick = async () => {
+async function startVoiceInput() {
+  if (micBtn.disabled) return;
   if (micBusy) {
     await window.bait.voiceCancel();
     return;
@@ -1018,7 +1023,8 @@ document.getElementById("mic").onclick = async () => {
     // подхватывает уже состояние «busy» — провала громкости между ними нет
     setTimeout(() => radioDuck("mic", false), 400);
   }
-};
+}
+document.getElementById("mic").onclick = startVoiceInput;
 
 // ---------- цветовая гамма окна ----------
 const THEMES = [
@@ -2354,6 +2360,18 @@ radioVolEl.onchange = () => window.bait.settingsSet({ radioVolume: radioVolume }
 document.getElementById("radioVolDown").onclick = () => radioSetVolume(radioVolume - 0.1, true);
 document.getElementById("radioVolUp").onclick = () => radioSetVolume(radioVolume + 0.1, true);
 
+// колесико мыши на полосе громкости: вверх — громче, вниз — тише (как в Windows 11)
+function bindVolumeWheel(el, getter, setter) {
+  if (!el) return;
+  el.title = "громкость: крути колесико мыши (вверх — громче, вниз — тише)";
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const dir = e.deltaY < 0 ? 1 : -1;
+    setter(getter() + dir * 0.05);
+  }, { passive: false });
+}
+bindVolumeWheel(radioVolEl, () => radioVolume, (v) => radioSetVolume(v, true));
+
 radioStyleChk.onchange = () => {
   radioStylesEl.style.display = radioStyleChk.checked ? "block" : "none";
   if (radioStyleChk.checked) {
@@ -2435,6 +2453,7 @@ musicAudio.preload = "none";
 let musicVolume = 0.8;
 let musicSource = "free";
 let musicCur = null;
+let musicLastTrack = null; // последний игравший трек (settings.musicLast) — выделяем в списке после перезапуска
 let musicQueue = [];
 let musicIdx = -1;
 let musicPlaying = false;
@@ -2494,10 +2513,43 @@ function musicArtistOf(t) {
   return t.artist || "Audius";
 }
 
+// качество трека для подписи сверху: «128 кб/с», «256 кб/с», «320 кб/с»
+function musicQualityOf(t) {
+  if (!t) return "";
+  const br = Math.round(Number(t.bitrate) || 0);
+  return br > 0 ? br + " кб/с" : "";
+}
+
+// «Исполнитель - Название» для списка треков
+function musicTrackLabel(t) {
+  const artist = String((t && t.artist) || "").trim();
+  const title = String((t && t.title) || "").trim() || "(без названия)";
+  return artist ? artist + " - " + title : title;
+}
+
+// «3:45» — длительность трека для списка
+function musicDurText(t) {
+  const d = Number(t && t.duration) || 0;
+  return d > 0 ? musicFmt(d) : "";
+}
+
+// подпись под названием: «Исполнитель · 256 кб/с · играет»
+function musicLineSub(t, playing, extra) {
+  const parts = [];
+  parts.push(t && t.artist ? t.artist : musicArtistOf(t));
+  const q = musicQualityOf(t);
+  if (q) parts.push(q);
+  parts.push(extra || (playing ? "играет" : "пауза"));
+  return parts.join(" · ");
+}
+
 function musicPaintLists() {
   for (const el of [musicListEl, musicLocalListEl]) {
     for (const b of el.querySelectorAll("button")) {
       b.classList.toggle("on", !!musicCur && b.dataset.id === musicCur.id);
+      const isLast = !musicCur && !!musicLastTrack && b.dataset.id === musicLastTrack.id;
+      b.classList.toggle("last", isLast);
+      if (isLast) b.title = "звучала последней";
     }
   }
 }
@@ -2519,9 +2571,11 @@ function musicTogglePlay() {
 }
 
 function musicPaint() {
-  musicNowEl.textContent = musicCur ? musicCur.title || "трек" : "трек не выбран";
-  musicSubEl.textContent = musicCur
-    ? musicArtistOf(musicCur) + (musicPlaying ? " · играет" : " · пауза")
+  const lastOnly = !musicCur && musicLastTrack ? musicLastTrack : null;
+  const shown = musicCur || lastOnly;
+  musicNowEl.textContent = shown ? shown.title || "трек" : "трек не выбран";
+  musicSubEl.textContent = shown
+    ? musicLineSub(shown, musicPlaying, lastOnly ? "последняя" : "")
     : "выбери трек или свою папку";
   musicPlayBtn.textContent = musicPlaying ? "⏸" : "▶";
   musicPlayBtn.classList.toggle("on", musicPlaying);
@@ -2533,12 +2587,10 @@ function musicPaint() {
   if (miniPlayerEl) {
     miniPlayerEl.classList.toggle("on", musicShown);
     if (miniNowEl) {
-      miniNowEl.textContent = musicCur ? musicCur.title || "трек" : "";
+      miniNowEl.textContent = shown ? shown.title || "трек" : "";
     }
     if (miniSubEl) {
-      miniSubEl.textContent = musicCur
-        ? musicArtistOf(musicCur) + (musicPlaying ? " · играет" : " · пауза")
-        : "";
+      miniSubEl.textContent = shown ? musicLineSub(shown, musicPlaying, lastOnly ? "последняя" : "") : "";
     }
     if (miniPlayEl) {
       miniPlayEl.textContent = musicPlaying ? "⏸" : "▶";
@@ -2640,14 +2692,21 @@ function musicRenderList(el, tracks) {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.id = t.id;
-    b.textContent = t.title || "(без названия)";
-    if (t.artist) {
-      const s = document.createElement("span");
-      s.className = "tr-artist";
-      s.textContent = t.artist;
-      b.appendChild(s);
+    const name = document.createElement("span");
+    name.className = "tr-name";
+    name.textContent = musicTrackLabel(t);
+    b.appendChild(name);
+    const dur = musicDurText(t);
+    if (dur) {
+      const d = document.createElement("span");
+      d.className = "tr-dur";
+      d.textContent = dur;
+      b.appendChild(d);
     }
     b.classList.toggle("on", !!musicCur && musicCur.id === t.id);
+    const isLast = !musicCur && !!musicLastTrack && musicLastTrack.id === t.id;
+    b.classList.toggle("last", isLast);
+    if (isLast) b.title = "звучала последней";
     b.onclick = () => {
       musicQueue = tracks.slice();
       musicIdx = i;
@@ -2664,6 +2723,21 @@ function musicPlayTrack(t) {
   musicCur = t;
   musicPlaying = true;
   musicShown = true;
+  // запоминаем последний трек: после перезапуска он выделится в списке
+  musicLastTrack = {
+    id: String(t.id || ""),
+    source: t.source === "local" || t.source === "archive" || t.source === "audius" ? t.source : musicSource,
+    title: String(t.title || ""),
+    artist: String(t.artist || ""),
+    album: String(t.album || ""),
+    duration: Number(t.duration) || 0,
+    bitrate: Number(t.bitrate) || 0,
+    url: String(t.url || ""),
+    path: String(t.path || ""),
+  };
+  try {
+    window.bait.settingsSet({ musicLast: musicLastTrack });
+  } catch (e) {}
   musicResetTime();
   try {
     musicAudio.src = t.url;
@@ -2851,15 +2925,19 @@ function musicRenderLocal(list) {
     num.textContent = String(i + 1);
     const name = document.createElement("span");
     name.className = "tr-name";
-    name.textContent = t.title || "(без названия)";
+    name.textContent = musicTrackLabel(t);
     b.append(num, name);
-    if (t.artist) {
-      const a = document.createElement("span");
-      a.className = "tr-artist";
-      a.textContent = t.artist;
-      b.append(a);
+    const dur = musicDurText(t);
+    if (dur) {
+      const d = document.createElement("span");
+      d.className = "tr-dur";
+      d.textContent = dur;
+      b.appendChild(d);
     }
     b.classList.toggle("on", !!musicCur && musicCur.id === t.id);
+    const isLast = !musicCur && !!musicLastTrack && musicLastTrack.id === t.id;
+    b.classList.toggle("last", isLast);
+    if (isLast) b.title = "звучала последней";
     b.onclick = () => {
       musicQueue = list.slice();
       musicIdx = i;
@@ -2906,6 +2984,19 @@ async function musicLoadState() {
         : [];
       plActive = typeof s.playlistActive === "string" ? s.playlistActive : "";
       if (!plActiveObj()) plActive = "";
+      if (s.musicLast && typeof s.musicLast === "object" && s.musicLast.id) {
+        musicLastTrack = {
+          id: String(s.musicLast.id),
+          source: s.musicLast.source || "free",
+          title: String(s.musicLast.title || ""),
+          artist: String(s.musicLast.artist || ""),
+          album: String(s.musicLast.album || ""),
+          duration: Number(s.musicLast.duration) || 0,
+          bitrate: Number(s.musicLast.bitrate) || 0,
+          url: String(s.musicLast.url || ""),
+          path: String(s.musicLast.path || ""),
+        };
+      }
     }
   } catch (e) {}
   try {
@@ -2914,6 +3005,7 @@ async function musicLoadState() {
   } catch (e) {}
   plPaint();
   musicTabPaint();
+  musicPaint();
   musicLoaded = true;
 }
 
@@ -3356,6 +3448,8 @@ miniVolEl.oninput = () => musicSetVolume(Number(miniVolEl.value) / 100, false);
 miniVolEl.onchange = () => window.bait.settingsSet({ musicVolume: musicVolume });
 document.getElementById("miniVolDown").onclick = () => musicSetVolume(musicVolume - 0.1, true);
 document.getElementById("miniVolUp").onclick = () => musicSetVolume(musicVolume + 0.1, true);
+bindVolumeWheel(musicVolEl, () => musicVolume, (v) => musicSetVolume(v, true));
+bindVolumeWheel(miniVolEl, () => musicVolume, (v) => musicSetVolume(v, true));
 
 musicDirBtn.onclick = async () => {
   musicDirInfoEl.textContent = "выбираю папку…";
