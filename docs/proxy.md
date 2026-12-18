@@ -285,7 +285,7 @@ curl -s -m 130 http://127.0.0.1:11536/v1/chat/completions -H 'Content-Type: appl
 
 | Маршрут | Метод | Что делает | Провал |
 |---|---|---|---|
-| `/v1/models` | GET | список моделей пасстхру `OLLAMA_BASE` | 502/504 при недоступном апстриме, 404 для других путей |
+| `/v1/models` | GET | список моделей проксирует `OLLAMA_BASE` | 502/504 при недоступном апстриме, 404 для других путей |
 | `/health` | GET | `{ok, engine, upstreamOk, uptimeSec, port}` | probe 2 с, никогда не зависает (504/502 не шлёт — только 200 с `upstreamOk:false`) |
 | `/v1/chat/completions` | POST | проксирует в Ollama (`/api/chat`) или llama.cpp (`/v1/chat/completions`) по `BAIT_ENGINE` | таймаут 120 с → 504 «upstream timeout …»; сетевая ошибка Ollama → 502; тело >5 МБ → 413 |
 | любой другой путь | любой | — | `404 {"error":{"message":"not found"}}` (`/v1/modelsfoo`, `/v1/chat/completionsfoo`, `/healthz` — 404, query не влияет: путь режется по `?`) |
@@ -304,5 +304,5 @@ curl -s -m 130 http://127.0.0.1:11536/v1/chat/completions -H 'Content-Type: appl
 | `BAIT_ENGINE` | `ollama` | `ollama` → `/api/chat`, `llamacpp` → `/v1/chat/completions` + plainChat без tools |
 | `MOCK_HANG` (мок) | `0` | `1` → имитировать зависший апстрим для smoke (#39, кейс 5; ручной 120 с → 504) |
 | `MOCK_500` (мок) | `0` | `1` → 500 «boom» → прокси отвечает 502 |
-| `MAX_BODY_BYTES` | 5 МБ | порог 413 |
-| `UPSTREAM_TIMEOUT_MS` / `HEALTH_PROBE_MS` | 120000 / 2000 | таймаут fetch у llava-пробы и probe /health |
+| `MAX_BODY_BYTES` | 5 МБ (константа кода, не env) | порог 413 |
+| `UPSTREAM_TIMEOUT_MS` / `HEALTH_PROBE_MS` | 120000 / 2000 | таймаут fetch у llava-проба и probe /health |
