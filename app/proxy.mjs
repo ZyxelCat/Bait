@@ -603,31 +603,48 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
   let last = ""
   for (let attempt = 1; attempt <= 3; attempt++) {
     let d
-    if (ENGINE === "llamacpp") {
-      try {
+    try {
+      if (ENGINE === "llamacpp") {
         d = await llamaChat({ model: body.model, messages: msgs, temperature: 0.3, maxTokens: 1024 })
-      } catch (e) {
-        log("plain llamacpp error: " + String(e))
+      } else {
+        const payload = {
+          model: body.model,
+          messages: msgs,
+          stream: false,
+          think: false,
+          options: { temperature: 0.3, num_predict: 1024 },
+        }
+        const r = await upstreamFetch(`${OLLAMA}/api/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        })
+        if (!r.ok) {
+          const t = await r.text().catch(() => "")
+          throw new Error("ollama " + r.status + ": " + t.slice(0, 300))
+        }
+        d = await r.json()
+      }
+    } catch (e) {
+      const name = e && (e.name || (e.cause && e.cause.name)) || ""
+      if (name === "AbortError") {
+        // зависший апстрим: НЕ глотать в «200 пусто» — это 504 (#28 зам. DeepSeek п.7:
+        // plain-catch обязан отличать AbortError и отдавать 504, иначе 120с зависание = 200-empty)
+        log("plain upstream abort: " + String(e))
+        res.writeHead(504, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
+        return
+      }
+      if (!String(e.message || "").startsWith("ollama ")) {
+        // внутренняя ошибка движка (не сеть) — пустой ответ + лог (простой вопрос без tools не ломаем 502/504)
+        log("plain llamacpp internal error: " + String(e))
         d = { message: { content: "" } }
+      } else {
+        log("plain ollama error: " + String(e))
+        res.writeHead(502, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
+        return
       }
-    } else {
-      const payload = {
-        model: body.model,
-        messages: msgs,
-        stream: false,
-        think: false,
-        options: { temperature: 0.3, num_predict: 1024 },
-      }
-      const r = await upstreamFetch(`${OLLAMA}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-      if (!r.ok) {
-        const t = await r.text().catch(() => "")
-        throw new Error("ollama " + r.status + ": " + t.slice(0, 300))
-      }
-      d = await r.json()
     }
     const m = d.message || {}
     last = (m.content || "").trim()
