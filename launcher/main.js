@@ -1,5 +1,5 @@
 // main.js - точка входа Bait.exe (Electron)
-const { app, BrowserWindow, ipcMain, shell, Menu, dialog, clipboard, Tray, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog, clipboard, Tray, nativeImage, globalShortcut } = require("electron");
 // звонок будильника должен звучать, даже если окно не трогали
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 const path = require("path");const fs = require("fs");
@@ -412,6 +412,7 @@ function loadSettings() {
     customStations: [],
     musicSource: "free",
     musicVolume: 0.8,
+    musicLast: null,
     eqOn: false,
     eqPreset: "Выключен",
     eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -917,6 +918,24 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
     }
     if (patch.musicSource === "local" || patch.musicSource === "free") settings.musicSource = patch.musicSource;
     if (Number.isFinite(patch.musicVolume)) settings.musicVolume = Math.max(0, Math.min(1, patch.musicVolume));
+    if (patch.musicLast && typeof patch.musicLast === "object") {
+      const m = patch.musicLast;
+      if (typeof m.id === "string" && m.id.trim()) {
+        settings.musicLast = {
+          id: m.id.slice(0, 500),
+          source: m.source === "local" || m.source === "archive" || m.source === "audius" ? m.source : "free",
+          title: String(m.title || "").slice(0, 200),
+          artist: String(m.artist || "").slice(0, 200),
+          album: String(m.album || "").slice(0, 200),
+          duration: Math.max(0, Math.min(86400, Number(m.duration) || 0)),
+          bitrate: Math.max(0, Math.min(2000, Number(m.bitrate) || 0)),
+          url: String(m.url || "").slice(0, 2000),
+          path: String(m.path || "").slice(0, 1000),
+        };
+      } else {
+        settings.musicLast = null;
+      }
+    }
     if (typeof patch.eqOn === "boolean") settings.eqOn = patch.eqOn;
     if (typeof patch.eqPreset === "string") settings.eqPreset = patch.eqPreset.slice(0, 40);
     if (Array.isArray(patch.eqBands)) {
@@ -973,6 +992,7 @@ function settingsPublic() {
     radioVolume: Number.isFinite(settings.radioVolume) ? settings.radioVolume : 0.8,
     musicSource: settings.musicSource === "local" ? "local" : "free",
     musicVolume: Number.isFinite(settings.musicVolume) ? settings.musicVolume : 0.8,
+    musicLast: settings.musicLast && typeof settings.musicLast === "object" ? settings.musicLast : null,
     eqOn: !!settings.eqOn,
     eqPreset: settings.eqPreset || "Выключен",
     eqBands: Array.isArray(settings.eqBands) ? settings.eqBands : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1904,6 +1924,9 @@ ipcMain.handle("bait:quit", async () => {
 
 async function shutdown() {
   try {
+    globalShortcut.unregisterAll();
+  } catch {}
+  try {
     if (radioRec) await radioRec.stop();
   } catch {}
   try {
@@ -1911,6 +1934,17 @@ async function shutdown() {
   } catch {}
   try {
     if (engine) await engine.stop();
+  } catch {}
+}
+
+// горячая клавиша «Голос»: работает даже когда окно свёрнуто в трей
+// Ctrl+Shift+Space свободна в Windows, macOS и Linux (не системная)
+const VOICE_HOTKEY = "CommandOrControl+Shift+Space";
+
+function hotkeyVoice() {
+  try {
+    showWindow(false);
+    if (win && !win.isDestroyed()) win.webContents.send("bait:chat-event", { type: "voice-hotkey" });
   } catch {}
 }
 
@@ -1927,6 +1961,13 @@ if (!singleLock) {
     createTray();
     applyAutostart();
     boot();
+    try {
+      const ok = globalShortcut.register(VOICE_HOTKEY, hotkeyVoice);
+      if (!ok) pushLog("горячая клавиша " + VOICE_HOTKEY + " занята другой программой");
+      else pushLog("горячая клавиша голоса: " + VOICE_HOTKEY);
+    } catch (e) {
+      pushLog("горячая клавиша не зарегистрировалась: " + (e.message || e));
+    }
     // будильники и напоминания проверяем каждые 15 секунд
     setInterval(() => {
       try {
