@@ -114,7 +114,7 @@ engine/                         ← llama.cpp (Windows, CPU+GPU)
   ├ llama.exe / llama-server.exe   офлайн / сервер
   ├ ggml-cuda.dll (CUDA 12) + ggml-cpu-*.dll
   └ cublas64_12.dll / cudart64_12.dll
-univer/univer-cli/              ← Univer CLI 0.6.0 (Node ≥24)
+dist/Bait/univer/univer-cli/              ← Univer CLI 0.6.0 (Node ≥24)
   └ dist/bin.js + dist/browser/    headless-рендер (puppeteer-core)
 docs/                           ← документация (зона GigaChat)
   ├ proxy.md, voice-runtime.md, univer.md, architecture.md
@@ -130,7 +130,7 @@ docs/                           ← документация (зона GigaChat)
 | Данные Байта | `%LOCALAPPDATA%\Bait\data` | не в репе (коммитить запрещено) |
 | CDP (живой Байт) | `--remote-debugging-port=9223` | Windows-машина Байта, не Linux |
 | ASR/TTS | `voice-runtime/` | без сетевых портов (CLI/библиотека) |
-| Univer рендер | `univer/univer-cli/dist/browser/` | headless Chromium (puppeteer-core) |
+| Univer рендер | `dist/Bait/univer/univer-cli/dist/browser/` | headless Chromium (puppeteer-core) |
 
 ## Зоны (см. AGENTS.md «Совместная работа»)
 

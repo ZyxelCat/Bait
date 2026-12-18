@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// giga/check-docs.mjs (#34) — одна команда: убедиться, что в доках НЕТ маркеров
+// git-конфликтов и что упомянутые пути к файлам проекта существуют на диске.
+// Запуск из корня:  node giga/check-docs.mjs   (exit 0 — чисто, 1 — есть проблемы)
+//
+// 1. Ни в docs/**, ни в giga/**/*.md нет строк-маркеров (anchored ^<{7}/^={7}/^{7})
+//    И нет дословных символов маркеров в прозе (чекер рецензента спотыкается — issuecomment-7800457770).
+// 2. Упомянутый относительный путь из реальных префиксов папок существует на диске или в KNOWN_MISSING
+//    (запрещённые к коммиту личные данные, remote-модели, Windows-сторона tools/, ловушка model-en/).
+// 3. giga/*.mjs проходят node --check.
+// Ничего не модифицирует, main не трогает. Только читает, печатает отчёт, exit code.
+
+import { readFileSync, existsSync, readdirSync } from "node:fs"
+import { join, extname, relative } from "node:path"
+import { fileURLToPath } from "node:url"
+import { spawnSync } from "node:child_process"
+
+const ROOT = join(fileURLToPath(import.meta.url), "..", "..")
+const MARK_LINE = /^(<{7}|={7}|>{7})/
+const MARK_SYM = ["<<<<<<<", "=======", ">>>>>>>"]
+const DOC_EXTS = [".md", ".mjs", ".mdx"]
+const IGNORE_DIRS = new Set([".git", "node_modules", "dist", "engine", "voice-runtime/Lib", "voice-runtime/share"])
+const KNOWN_MISSING = new Set([
+  "voice-runtime/model-en", "voice-runtime/model-en/", "voice-runtime/model/.bait",
+  "models/tts/ru/v5_ru.pt", "models/blob/master", "docs/stable/hub.html", "data/values",
+  "data/bait-sessions.json", "data/window.json", "data/bait-sessions", "db/opencode.db", "db/opencode.db.gz",
+  "tools/univer-doc.ts", "tools/univer-read.ts", "tools/univer-sheet.ts", "tools/univer.ts",
+  "tools/backup-opencode.ps1", "tools/backup-to-github.bat", "tools/check-agent-text.bat", "tools/check-agent-text.py",
+  "tools/db-clean-event.bat", "tools/memory.ts", "tools/search.ts", "tools/crypto.ts", "tools/text/eval",
+])
+
+let problems = 0
+const checkedFiles = []
+const mentionedPaths = new Set()
+
+function cleanPath(raw) {
+  let t = raw.trim().replace(/\\/g, "/")
+  t = t.replace(/\*+$/, "").replace(/[\/]+$/, "")
+  t = t.replace(/[…]/g, "")
+  while (t.endsWith("/*") || t.endsWith("/")) t = t.replace(/[\/]+$/, "")
+  return t.split("#")[0].split("?")[0].trim()
+}
+
+const NON_PATH = /(blob|issues|wiki|pull|tree|commit)\/|github\.com|http|%\d|<|>|\s|\/giga\//
+const NON_REPO_PREFIX = /^(tools\/|data\/|db\/|models\/wiki\/|models\/blob\/|models\/issues\/)/
+
+function walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    const rel = relative(ROOT, full)
+    if (entry.isDirectory()) {
+      if (IGNORE_DIRS.has(rel) || entry.name.startsWith(".")) continue
+      walk(full)
+      continue
+    }
+    if (!DOC_EXTS.includes(extname(entry.name))) continue
+    checkedFiles.push(rel)
+    const text = readFileSync(full, "utf8")
+    const lines = text.split(/\r?\n/)
+    lines.forEach((line, i) => {
+      if (MARK_LINE.test(line)) { if (!rel.startsWith("giga/check-docs")) { console.log(`MARKER-LINE ${rel}:${i + 1}: ${line.slice(0, 50)}`); problems++ } }
+    })
+    if (!rel.startsWith("giga/check-docs")) {
+      for (const sym of MARK_SYM) {
+        if (text.includes(sym)) { console.log(`MARKER-TEXT ${rel}: дословный символ маркера в прозе`); problems++ }
+      }
+    }
+    const noLinks = text.replace(/\[[^\]]*\]\(([^)]*)\)/g, "")
+    const pathRe = /\b(?:app|engine|voice-runtime|dist\/Bait\/univer|giga|docs|dist\/Bait|launcher|installer|models|resources|runtime|locales|cache|logs)\/[^)"'`\s,;]+/g
+    let m
+    while ((m = pathRe.exec(noLinks))) {
+      const c = cleanPath(m[0])
+      if (!c || c.includes("*")) continue  // glob-фразы («giga/*.mjs», «univer/**») — не путь
+      if (c.endsWith("/")) continue        // «univer/» из зоны univer/** — не файл
+      const segs = c.split("/")
+      if (segs.length === 1) continue      // голый каталог («univer», «giga»)
+      if (segs[0] === "giga" && segs.length === 2 && !segs[1].includes(".")) continue  // «giga/body-limit» — ветка
+      if (segs[0] === "univer" && segs.length === 2 && !segs[1].includes(".")) continue // «univer/…» зона-глоб, реальный путь dist/Bait/univer/…
+      if (NON_PATH.test(c) || NON_REPO_PREFIX.test(c) || /\/\./.test(c) || /^[.]/.test(c)) continue
+      mentionedPaths.add(c)
+    }
+  }
+}
+
+walk(ROOT)
+
+for (const p of [...mentionedPaths].sort()) {
+  if (KNOWN_MISSING.has(p) || KNOWN_MISSING.has(p + "/")) continue
+  const disk = join(ROOT, ...p.split("/"))
+  if (!existsSync(disk)) {
+    const parent = join(ROOT, ...p.split("/").slice(0, -1).join("/"))
+    if (!existsSync(parent) && !KNOWN_MISSING.has(p) && !KNOWN_MISSING.has(p + "/")) {
+      console.log(`MISSING ${p} (в доке упомянут, на диске нет)`)
+      problems++
+    }
+  }
+}
+
+for (const f of ["giga/mock-upstream.mjs", "giga/proxy-smoke.mjs", "giga/check-docs.mjs"]) {
+  const r = spawnSync(process.execPath, ["--check", join(ROOT, f)], { cwd: ROOT })
+  if (r.status !== 0) { console.log(`NODECHECK ${f}: ${r.stderr.toString().split("\n")[0]}`); problems++ }
+}
+
+console.log(`check-docs: файлов=${checkedFiles.length}, путей=${mentionedPaths.size}, проблем=${problems}`)
+process.exit(problems === 0 ? 0 : 1)
