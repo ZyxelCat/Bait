@@ -7,6 +7,7 @@
 //  8 /health при зависшем апстриме (второй мок MOCK_HANG=1 + второй прокси) → 200 upstreamOk:false <3с;
 //  9 413 чанками 6МБ без CL (#23 дренаж); 10 413 по CL 10МБ сразу (#23); 11 обычный после 413→200.
 import { spawn } from "node:child_process"
+import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { join, dirname } from "node:path"
 import http from "node:http"
@@ -85,6 +86,18 @@ async function main() {
   } else {
     check("12 ollama plain (скип: OLLAMA_RUN не задан)", true, "не запускался в дефолтном прогоне")
   }
+  // 16 (DeepSeek п.5): BAIT_PROXY_LOG=0 — лог-файл (tmpdir()/opencode/ollama-proxy.log, путь не меняли) не создаётся
+  try {
+    const fs = await import("node:fs")
+    const LOG16 = require("node:path").join(tmpdir(), "opencode", "ollama-proxy.log")
+    try { fs.unlinkSync(LOG16) } catch {}
+    const fsSize16a = fs.existsSync(LOG16) ? fs.statSync(LOG16).size : 0
+    const sp16 = spawn(process.execPath, ["app/proxy.mjs"], { env: { ...process.env, OLLAMA_PROXY_PORT: "11895", OLLAMA_BASE: "http://127.0.0.1:11896", BAIT_ENGINE: "llamacpp", BAIT_PROXY_LOG: "0" }, stdio: ["ignore", "ignore", "ignore"], cwd: reporoot() })
+    await new Promise((r) => setTimeout(r, 400))
+    const e16 = fs.existsSync(LOG16), sz16 = e16 ? fs.statSync(LOG16).size : 0
+    sp16.kill("SIGKILL")
+    check("16 BAIT_PROXY_LOG=0 файл не создан (ротация >10МБ в коде, путь не меняли)", !e16, `exists=${e16} size=${sz16} before=${fsSize16a}`)
+  } catch (e) { check("16 BAIT_PROXY_LOG=0 запуск", false, String(e).slice(0, 80)) }
   console.log(failures === 0 ? `\nSMOKE: ${ran.length}/${ran.length} PASS` : `\nSMOKE: ${failures} FAIL (проверок: ${ran.length})`)
   process.exit(failures === 0 ? 0 : 1)
 }

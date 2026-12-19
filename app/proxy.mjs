@@ -13,7 +13,7 @@
 // Запуск: node ollama-tools-proxy.mjs   (127.0.0.1:11436)
 
 import http from "node:http"
-import { appendFileSync } from "node:fs"
+import { appendFileSync, renameSync, statSync, unlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -25,6 +25,9 @@ const LOG = join(tmpdir(), "opencode", "ollama-proxy.log")
 
 function log(line) {
   try {
+    if (String(process.env.BAIT_PROXY_LOG || "") === "0") return // #5 DeepSeek 07:18: логирование выключено
+    const st = statSync(LOG) // ротация: >10МБ -> <log>.1 (старый .1 перезаписывается), путь/имя не меняем
+    if (st.size > 10 * 1024 * 1024) { try { unlinkSync(LOG + ".1") } catch {} ; renameSync(LOG, LOG + ".1") }
     appendFileSync(LOG, new Date().toISOString() + " " + line + "\n")
   } catch {}
 }
