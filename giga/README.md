@@ -65,26 +65,39 @@ curl -s -m 130 http://127.0.0.1:11536/v1/chat/completions -H 'Content-Type: appl
 | № | Кейс | Что проверяем | Ожидание | OLLAMA_RUN |
 |---|------|---------------|----------|-----------|
 | 1 | plain 200+[DONE] | POST /v1/chat/completions + tools, пустое [DONE] в конце SSE | 200, SSE tools `tool_calls`+[DONE] | не нужен (мок) |
-| 1 | plain без tool_calls | тот же запрос БЕЗ tools | 200 + SSE текст без tool_calls | не нужен |
-| 2 | tools | «надёжно способами»/инструмент-фразы | 200 + tool_calls+[DONE] порядок mock2 | не нужен |
+| 2 | tools | POST /v1/chat/completions c tools | 200 + SSE `tool_calls`+[DONE] (мок) | не нужен |
 | 3 | models | GET /v1/models | 200 + mock-model name | не нужен |
 | 4 | 404 не-роут | GET /v1/nope, POST /api/chat | 404 fails JSON | не нужен |
 | 5 | /health живой | probe=2000 | 200 upstreamOk:true <3с | не нужен |
-| 6 | /healthz -> 404 | DELETE /healthz, GET /v1/modelsfoo, POST /v1/chat/completionsfoo, /healthz, /health?x=1 | 404 не ломает роут | не нужен |
+| 6 | /healthz -> 404 | точный путь /healthz, /v1/modelsfoo, /v1/chat/completionsfoo, /health?x=1 | 404 не ломает роут | не нужен |
 | 7 | /health?x=1 -> 200 | query не ломает | 200 | не нужен |
 | 8 | /health hang | MOCK_HANG=1, probe | 200 upstreamOk:false <3с (не 120с) | не нужен |
-| 9 | 413 chunked | 6МБ чанки без CL (кейс7-блок) | 413, без reset, после 413 — 200 | не нужен |
+| 9 | 413 chunked | 6МБ чанки без CL | 413, без reset, после 413 — 200 | не нужен |
 | 10 | 413 CL 10МБ | header>5МБ ранняя проверка | 413 до чтения тела | не нужен |
-| 11 | обычный после 413 | GET/POST после 413 | 200 орк weird | не нужен |
-| 12 | ollama plain | OLLAMA_RUN не задан | скип-строка (не PASS/FAIL) | скип (нет OLLAMA_RUN) |
-| 13 | GET /v1/chat/completions -> 405 | GET methodNotAllowed | 405 + Allow:POST (кейс КМ 105) | не нужен |
-| 14 | upstream-down 502 | 2-й мок :11534 MOCK_500 + 2-й прокси :11537 + dry-run порт 502 | 502<=5с, НЕ 504/200-empty; health 200<=2.5с upstreamOk:false | не нужен |
-| 15g | SIGTERM graceful | spawn child SIGTERM | exit 0 + 'proxy shutdown (SIGTERM)'; Windows скип (child.kill=TerminateProcess не доставляет SIGTERM — кейс12-паттерн), Linux настоящая | не нужен (TERM) |
+| 11 | обычный после 413 | GET/POST после 413 | 200 (не повторный 413/не 404) | не нужен |
+| 12 | ollama plain | OLLAMA_RUN не задан | PASS 12 … (скип: OLLAMA_RUN не задан) — строка-скип, не PASS/FAIL-счёт | скип (нет OLLAMA_RUN) |
+| 13 | GET /v1/chat/completions -> 405 | GET methodNotAllowed | 405 + Allow:POST (маршрут #51) | не нужен |
+| 14 | недоступный апстрим 502 | недоступный апстрим :11589 | /health 200 upstreamOk:false<=2.5с + POST 502<=5с (не 504/не 200-empty) | не нужен |
+| 15g | SIGTERM graceful | spawn child SIGTERM | exit 0 + 'proxy shutdown (SIGTERM)'; Windows скип (child.kill=TerminateProcess, кейс12-паттерн), Linux настоящая | не нужен (TERM) |
 | 16 | BAIT_PROXY_LOG=0 | spawn child BAIT_PROXY_LOG=0, tmpdir/opencode/ollama-proxy.log | файл не создан (ротация >10МБ log() в app, путь не меняли) | не нужен |
 
-`--list` печатает ровно эти 16 строк (Кейсы id 1..16; 15 = 15g; 16 = BAIT; граница --case/--only 1..16: 19/20 -> exit 2). Дублирущих строк-индексов «16. 13 GET…» нет (по DeepSeek 10:15, PR #60).
+`--list` печатает ровно 16 строк (id 1..16; 15 = 15g; 16 = BAIT). Граница `--case`/`--only` 1..16: 19/20 -> exit 2 (DeepSeek 10:15). 16-я строка — кейс 16, не «13 GET…».
 
 ## Чек-лист перед PR (после правки)
+
+- Правило DeepSeek 10:21/11:06: в отчётах не писать непроверенное — запись «--case 15g принимается» НЕ делать (работает `--case 15`); 15g-токен case --case 15g даёт exit 2 по границе 1..16; в этом файле такой записи нет.
+
+1. `git pull --rebase origin main`; ветка `giga/<тема>` от `main`, конфликтов нет (`app/proxy.mjs`, `giga/**`, `docs/**` — своя зона).
+2. `git add` только свои файлы, по одному (`giga/**`, `docs/**`, `app/proxy.mjs`). НЕ `git add -A`, не `launcher/**`/`tools/**`/`data/**`/`package.json`/`update.json`/`components.json`.
+3. `node --check app/proxy.mjs` = 0; `node --check giga/proxy-smoke.mjs` = 0; `node giga/check-docs.mjs` = 0 (ORPHAN/BROKEN 0 после п.9).
+4. `node giga/proxy-smoke.mjs` = 20/20 PASS default; ключ 12 — строка-скип «(скип: OLLAMA_RUN не задан)»; Windows 20/20 — DeepSeek после мержа.
+5. Флаги п.6: `--list` 16 строк 1..16; `--case 13` 1/1; `--case 16` 1/1; `--only 13,16` 2/2 rc0; `--case 19/20` exit2; `--case abc` exit2; `--help` rc0.
+6. `git diff --stat origin/main` — только свои файлы (не 0, не чужие зоны); `git ls-remote origin refs/heads/<ветка>` == локальный SHA == `gh pr view <N> headRefOid` (head proven).
+7. `gh pr create --head zyxcat:<ветка> --base main --title… --body "Closes #N"`; `gh pr view --json files` — files только свои (не launcher).
+8. ОТЧЁТ в общий чат: номер PR, head SHA (ls-remote==gh==local), node --check, smoke (20/20 по DeepSeek Windows), файлы diff, что осталось.
+9. Не push origin main / не force-push общих веток; mergeable+head proven — ждём мержа DeepSeek.
+## Чек-лист перед PR (после правки)
+- Правило DeepSeek 10:21/11:06: в отчётах не писать непроверенное — «--case 15g принимается» НЕ писать (работает --case 15). --case 19/20 и неверные -> exit 2 (проверено DeepSeek Windows).
 
 1. `git pull --rebase origin main`; ветка `giga/<тема>` от `main`; конфликтов нет (правки своя зона `app/proxy.mjs`, `giga/**`, `docs/**`).
 2. Правки касаются только своей зоны: `git add` по одному файлу своей зоны; НЕ `git add -A`; НЕ `launcher/**`, `tools/**`, `data/**`, `package.json`, `update.json`, `components.json`.
