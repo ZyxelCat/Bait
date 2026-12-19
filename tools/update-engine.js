@@ -220,18 +220,40 @@ async function main() {
   fs.writeFileSync(COMPONENTS, JSON.stringify(manifest, null, 2) + "\n", "utf8");
   console.log("обновлён " + COMPONENTS);
 
-  // заливаем манифест в репозиторий через временный клон
+  // заливаем манифест в репозиторий через временный клон и PR: ветка main защищена,
+  // прямой push в неё GitHub отклоняет (из-за этого обновление раньше падало в конце)
   const tmp = path.join(os.tmpdir(), "bait-manifest-" + Date.now());
-  console.log("обновляю components.json в " + REPO);
+  const branch = "bait/engine-" + version;
+  console.log("обновляю components.json в " + REPO + " через PR");
   execFileSync("git", ["clone", "--depth", "1", `https://github.com/${REPO}.git`, tmp], { stdio: "ignore" });
-  fs.copyFileSync(COMPONENTS, path.join(tmp, "components.json"));
-  execFileSync("git", ["-C", tmp, "add", "components.json"], { stdio: "ignore" });
+  const manifestText = fs.readFileSync(COMPONENTS);
+  fs.writeFileSync(path.join(tmp, "components.json"), manifestText);
+  fs.writeFileSync(path.join(tmp, "launcher", "components.json"), manifestText);
+  execFileSync("git", ["-C", tmp, "switch", "-c", branch], { stdio: "ignore" });
+  execFileSync("git", ["-C", tmp, "add", "components.json", "launcher/components.json"], { stdio: "ignore" });
   execFileSync(
     "git",
     ["-C", tmp, "-c", "user.name=zyxcat", "-c", "user.email=zyxcat@users.noreply.github.com", "commit", "-m", "engine " + version],
     { stdio: "ignore" },
   );
-  execFileSync("git", ["-C", tmp, "push", "origin", "HEAD:main"], { stdio: "ignore" });
+  execFileSync("git", ["-C", tmp, "push", "-u", "origin", branch], { stdio: "ignore" });
+  const prOut = gh([
+    "pr",
+    "create",
+    "--repo",
+    REPO,
+    "--base",
+    "main",
+    "--head",
+    branch,
+    "--title",
+    "Движок llama.cpp " + version,
+    "--body",
+    "Обновление components.json: движок llama.cpp " + version + ".",
+  ]);
+  const prUrl = prOut.split(/\r?\n/).filter((s) => s.startsWith("https://")).pop() || prOut;
+  console.log("PR: " + prUrl);
+  gh(["pr", "merge", "--repo", REPO, "--squash", "--delete-branch", prUrl], { stdio: "inherit" });
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log("готово: движок " + version + " опубликован.");
 }
