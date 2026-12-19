@@ -23,7 +23,7 @@ const BASE_MOCK = 11535, P_LO = 11544, P_HI = 11590
 let failures = 0, ran = []
 const check = (n, c, x = "") => { ran.push(n); if (!c) failures++; console.log(`${c ? "PASS" : "FAIL"}  ${n}${c ? "" : "  " + x}`) }
 const req = (port, path, method, body, hdrs) => Promise.race([ _raw(port, path, method, body, hdrs), sleep(12000).then(() => ({ status: 0, body: "req-timeout" })) ])
-const _raw = (port, path, method = "GET", body = null, hdrs = {}) => new Promise((res, rej) => { const o = { host: "127.0.0.1", port, path, method, headers: body ? { "Content-Type": "application/json", ...hdrs } : hdrs }; const q = http.request(o, (r) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => res({ status: r.statusCode, body: d })) }); q.on("error", rej); if (body) q.write(JSON.stringify(body)); q.end() })
+const _raw = (port, path, method = "GET", body = null, hdrs = {}) => new Promise((res, rej) => { const o = { host: "127.0.0.1", port, path, method, headers: body ? { "Content-Type": "application/json", ...hdrs } : hdrs }; const q = http.request(o, (r) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => res({ status: r.statusCode, headers: r.headers, body: d })) }); q.on("error", rej); if (body) q.write(JSON.stringify(body)); q.end() })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 function waitLine(proc, needle, ms = 12000) {
   return new Promise((res, rej) => { const st = CAPTURE.get(proc); if (!st) { rej(new Error("waitLine: capture не был вызван при spawn")); return } if (st.buf.includes(needle)) { res(true); return } const on = (d) => { if (st.buf.includes(needle)) { proc.stdout.off("data", on); res(true) } }; proc.stdout.on("data", on); const t = setTimeout(() => { proc.stdout.off("data", on); rej(new Error(`не дождались «${needle}» за ${ms}мс buf=${st.buf.slice(-160).replace(/\n/g, " ")}`)) }, ms); proc.on("error", () => { clearTimeout(t); rej(new Error("proc error")) })
@@ -67,8 +67,8 @@ async function main() {
   try { const r = await req(PP, "/health?x=1", "GET"); check("7 /health?x=1 → 200 (query #29)", r.status === 200 && r.body.includes("upstreamOk"), `status=${r.status}`) } catch (e) { check("7 /health?x=1 запрос", false, String(e).slice(0, 80)) }
   let mh = null, phg = null
   try { const { proc: hm, port: hmp } = await startMock(0, { hang: true }); const hp = await startProxy(hmp); mh = hm; phg = hp.proc; const t0 = Date.now(); const r = await req(hp.port, "/health", "GET"); const dt = Date.now() - t0; check("8 /health hang 200 upstreamOk:false", r.status === 200 && r.body.includes('"upstreamOk":false'), `status=${r.status} body=${r.body.slice(0, 120)}`); check("8 /health hang <3с (не 120с)", dt < 3000, `dt=${dt}мс`) } catch (e) { check("8 /health hang запрос", false, String(e).slice(0, 80)) } finally { if (mh) mh.kill(); if (phg) phg.kill() }
-  try { const body = JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: "y".repeat(6 * 1024 * 1024) }] }); const r = await new Promise((res, rej) => { const q = http.request({ host: "127.0.0.1", port: PP, path: "/v1/chat/completions", method: "POST", headers: { "Content-Type": "application/json", "Transfer-Encoding": "chunked" } }, (rr) => { let d = ""; rr.on("data", (c) => (d += c)); rr.on("end", () => res({ status: rr.statusCode, body: d })) }); q.on("error", rej); q.write(body); q.end() }); check("9 413 chunked 6МБ без CL (не reset)", r.status === 413, `status=${r.status} body=${r.body.slice(0, 70)}`) } catch (e) { check("9 chunked 6МБ запрос", false, String(e).slice(0, 80)) }
-  try { const payload = '{"model":"x","messages":[{"role":"user","content":"hi"}]}'; const r = await new Promise((res, rej) => { const q = http.request({ host: "127.0.0.1", port: PP, path: "/v1/chat/completions", method: "POST", headers: { "Content-Type": "application/json", "Content-Length": String(10 * 1024 * 1024) } }, (rr) => { let d2 = ""; rr.on("data", (c) => (d2 += c)); rr.on("end", () => res({ status: rr.statusCode, body: d2 })) }); q.on("error", rej); q.write(payload); q.end() }); check("10 413 CL 10МБ (header>5МБ — ранняя проверка до чтения тела)", r.status === 413, `status=${r.status}`) } catch (e) { check("10 CL 10МБ запрос", false, String(e).slice(0, 80)) }
+  try { const body = JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: "y".repeat(6 * 1024 * 1024) }] }); const r = await new Promise((res, rej) => { const q = http.request({ host: "127.0.0.1", port: PP, path: "/v1/chat/completions", method: "POST", headers: { "Content-Type": "application/json", "Transfer-Encoding": "chunked" } }, (rr) => { let d = ""; rr.on("data", (c) => (d += c)); rr.on("end", () => res({ status: rr.statusCode, headers: rr.headers, body: d })) }); q.on("error", rej); q.write(body); q.end() }); check("9 413 chunked 6МБ без CL (не reset)", r.status === 413, `status=${r.status} body=${r.body.slice(0, 70)}`) } catch (e) { check("9 chunked 6МБ запрос", false, String(e).slice(0, 80)) }
+  try { const payload = '{"model":"x","messages":[{"role":"user","content":"hi"}]}'; const r = await new Promise((res, rej) => { const q = http.request({ host: "127.0.0.1", port: PP, path: "/v1/chat/completions", method: "POST", headers: { "Content-Type": "application/json", "Content-Length": String(10 * 1024 * 1024) } }, (rr) => { let d2 = ""; rr.on("data", (c) => (d2 += c)); rr.on("end", () => res({ status: rr.statusCode, headers: rr.headers, body: d2 })) }); q.on("error", rej); q.write(payload); q.end() }); check("10 413 CL 10МБ (header>5МБ — ранняя проверка до чтения тела)", r.status === 413, `status=${r.status}`) } catch (e) { check("10 CL 10МБ запрос", false, String(e).slice(0, 80)) }
   try { const r = await req(PP, "/v1/chat/completions", "POST", { model: "mock-model", messages: [{ role: "user", content: "hi after 413" }] }); check("11 обычный после 413 → 200", r.status === 200, `status=${r.status}`) } catch (e) { check("11 обычный после 413 запрос", false, String(e).slice(0, 80)) }
   mock.kill(); proxy.proc.kill()
 
@@ -85,6 +85,16 @@ async function main() {
   } else {
     check("12 ollama plain (скип: OLLAMA_RUN не задан)", true, "не запускался в дефолтном прогоне")
   }
+  try {
+    const m13r = await startMock(BASE_MOCK + 40, {})
+    const { proc: m13, port: pm13 } = m13r
+    const p13r = await startProxy(pm13)
+    const { proc: p13, port: pp13 } = p13r
+    try {
+      const r13 = await req(pp13, "/v1/chat/completions", "GET")
+      check("13 GET /v1/chat/completions -> 405 + Allow:POST", r13.status === 405 && r13.headers["allow"] === "POST", `s=${r13.status} allow=${r13.headers["allow"]} b=${r13.body.slice(0, 70)}`)
+    } finally { m13.kill(); p13.kill() }
+  } catch (e) { check("13 GET 405 запуск", false, String(e).slice(0, 80)) }
   console.log(failures === 0 ? `\nSMOKE: ${ran.length}/${ran.length} PASS` : `\nSMOKE: ${failures} FAIL (проверок: ${ran.length})`)
   process.exit(failures === 0 ? 0 : 1)
 }

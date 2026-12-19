@@ -702,6 +702,12 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method !== "POST" || pathname !== "/v1/chat/completions") {
+      if (pathname === "/v1/chat/completions") {
+        // точный путь + не-POST: 405 Allow: POST (остальные не-роуты — 404) (#2 DeepSeek 07:18)
+        res.writeHead(405, { "Content-Type": "application/json", "Allow": "POST" })
+        res.end(JSON.stringify({ error: { message: "method not allowed" } }))
+        return
+      }
       res.writeHead(404, { "Content-Type": "application/json" })
       res.end(JSON.stringify({ error: { message: "not found" } }))
       return
