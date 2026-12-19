@@ -627,7 +627,16 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
       }
     } catch (e) {
       const name = e && (e.name || (e.cause && e.cause.name)) || ""
-      if (name === "AbortError") {
+      const netDown = /ECONNREFUSED|ENOTFOUND|ECONNRESET|socket hang up|socket closed|fetch failed|TypeError|EPIPE/i.test(String(e && e.message || e))
+      if (netDown) {
+        // апстрим недоступен (connection refused / dns / hang-up) — 502, не «200 empty» (#3 DeepSeek 07:18)
+        log("plain upstream down (network): " + String(e))
+        res.setHeader("Connection", "close")
+        res.writeHead(502, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
+        return
+      }
+            if (name === "AbortError") {
         // зависший апстрим: НЕ глотать в «200 пусто» — это 504 (#28 зам. DeepSeek п.7:
         // plain-catch обязан отличать AbortError и отдавать 504, иначе 120с зависание = 200-empty)
         log("plain upstream abort: " + String(e))
@@ -636,7 +645,15 @@ async function plainChat(body, res, defaultSys = COMPACT_PLAIN) {
         res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
         return
       }
-      if (!String(e.message || "").startsWith("ollama ")) {
+      const netDown2 = /ECONNREFUSED|ENOTFOUND|ECONNRESET|socket hang up|socket closed|fetch failed|TypeError|EPIPE/i.test(String(e && e.message || e))
+      if (netDown2) {
+        log("plain ollama upstream down (network): " + String(e))
+        res.setHeader("Connection", "close")
+        res.writeHead(502, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ error: { message: upstreamErrorMessage("upstream", e) } }))
+        return
+      }
+            if (!String(e.message || "").startsWith("ollama ")) {
         // внутренняя ошибка движка (не сеть) — пустой ответ + лог (простой вопрос без tools не ломаем 502/504)
         log("plain llamacpp internal error: " + String(e))
         d = { message: { content: "" } }

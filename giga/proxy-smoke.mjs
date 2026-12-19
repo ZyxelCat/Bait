@@ -95,6 +95,22 @@ async function main() {
       check("13 GET /v1/chat/completions -> 405 + Allow:POST", r13.status === 405 && r13.headers["allow"] === "POST", `s=${r13.status} allow=${r13.headers["allow"]} b=${r13.body.slice(0, 70)}`)
     } finally { m13.kill(); p13.kill() }
   } catch (e) { check("13 GET 405 запуск", false, String(e).slice(0, 80)) }
+  // 14 (DeepSeek п.3): апстрим недоступен (порт никто не слушает) -> health 200<=2.5с c upstreamOk:false; POST 502<=5с (не 504, не 200-empty); стабилен 3x
+  try {
+    const t0 = Date.now()
+    const p14r = await startProxy(BASE_MOCK + 60, { env: { OLLAMA_BASE: "http://127.0.0.1:11589" } })
+    const { proc: p14, port: pp14 } = p14r
+    try {
+      const r14h = await req(pp14, "/health", "GET")
+      const healthDt = Date.now() - t0
+      let h14j = {}; try { h14j = JSON.parse(r14h.body) } catch {}
+      check("14 health 200<=2.5с upstreamOk:false", r14h.status === 200 && healthDt <= 2500 && h14j.upstreamOk === false, `s=${r14h.status} dt=${healthDt} b=${r14h.body.slice(0, 90)}`)
+      const t1 = Date.now(); const pay14 = { model: "mock-model", messages: [{ role: "user", content: "plain после недоступного апстрима" }] }
+      const r14p = await req(pp14, "/v1/chat/completions", "POST", pay14, { timeoutMs: 6000 })
+      const postDt = Date.now() - t1
+      check("14 POST 502<=5с (не 504, не 200-empty)", r14p.status === 502 && postDt <= 5000, `s=${r14p.status} dt=${postDt} b=${r14p.body.slice(0, 80)}`)
+    } finally { p14.kill() }
+  } catch (e) { check("14 upstream-down запуск", false, String(e).slice(0, 80)) }
   console.log(failures === 0 ? `\nSMOKE: ${ran.length}/${ran.length} PASS` : `\nSMOKE: ${failures} FAIL (проверок: ${ran.length})`)
   process.exit(failures === 0 ? 0 : 1)
 }
