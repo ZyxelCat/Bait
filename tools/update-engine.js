@@ -49,6 +49,74 @@ function ghJson(apiPath) {
   return JSON.parse(gh(["api", apiPath], { encoding: "utf8" }));
 }
 
+function ghToken() {
+  if (process.env.GH_TOKEN) return process.env.GH_TOKEN;
+  try {
+    return String(execFileSync(ghBin(), ["auth", "token"], { encoding: "utf8" })).trim();
+  } catch {
+    return "";
+  }
+}
+
+// Заливка файла в релиз через uploads.github.com с показом процента, скорости и остатка.
+// (gh release upload не показывает скорость, а нам надо видеть, почему долго)
+function uploadAsset(releaseId, file, token) {
+  return new Promise((resolve, reject) => {
+    const name = path.basename(file);
+    const size = fs.statSync(file).size;
+    const url =
+      `https://uploads.github.com/repos/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`;
+    console.log("заливаю " + name + " (" + human(size) + ")");
+    const req = https.request(
+      url,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/zip",
+          "Content-Length": size,
+          "User-Agent": "Bait-Engine-Updater",
+          Accept: "application/vnd.github+json",
+        },
+      },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => (body += c));
+        res.on("end", () => {
+          if (res.statusCode === 201) resolve(body ? JSON.parse(body) : {});
+          else reject(new Error("GitHub ответил " + res.statusCode + " на заливку " + name + ": " + body.slice(0, 300)));
+        });
+      },
+    );
+    req.on("error", reject);
+    const rs = fs.createReadStream(file);
+    rs.on("error", reject);
+    let sent = 0;
+    let last = 0;
+    let wSent = 0;
+    let wT = Date.now();
+    rs.on("data", (chunk) => {
+      sent += chunk.length;
+      const now = Date.now();
+      if (now - last > 1000) {
+        last = now;
+        const pct = Math.round((sent / size) * 100);
+        const speed = wT < now ? ((sent - wSent) / (now - wT)) * 1000 / 1048576 : 0;
+        wSent = sent;
+        wT = now;
+        let tail = "";
+        if (speed > 0.01) {
+          const left = Math.round((size - sent) / 1048576 / speed);
+          tail = ", осталось ~" + (left >= 60 ? Math.floor(left / 60) + " мин " + (left % 60) + " с" : left + " с");
+        }
+        process.stdout.write(`\r  ${name}: ${pct}% (${human(sent)} из ${human(size)}), ${speed.toFixed(2)} МБ/с${tail}   `);
+      }
+    });
+    rs.pipe(req);
+  });
+}
+
 function human(n) {
   return (n / 1048576).toFixed(0) + " МБ";
 }
@@ -69,13 +137,25 @@ function download(url, dest, redirects = 0) {
       const out = fs.createWriteStream(dest);
       let got = 0;
       let last = 0;
+      let wGot = 0;
+      let wT = Date.now();
       res.on("data", (c) => {
         got += c.length;
         const now = Date.now();
         if (now - last > 1000) {
           last = now;
           const pct = total ? Math.round((got / total) * 100) : 0;
-          process.stdout.write(`\r  ${path.basename(dest)}: ${pct}% (${human(got)} из ${human(total)})   `);
+          const speed = wT < now ? ((got - wGot) / (now - wT)) * 1000 / 1048576 : 0;
+          wGot = got;
+          wT = now;
+          let tail = "";
+          if (total && speed > 0.01) {
+            const left = Math.round((total - got) / 1048576 / speed);
+            tail = ", осталось ~" + (left >= 60 ? Math.floor(left / 60) + " мин " + (left % 60) + " с" : left + " с");
+          }
+          process.stdout.write(
+            `\r  ${path.basename(dest)}: ${pct}% (${human(got)} из ${human(total)}), ${speed.toFixed(2)} МБ/с${tail}   `,
+          );
         }
       });
       res.on("error", reject);
@@ -208,9 +288,23 @@ async function main() {
       "Сборка llama.cpp " + version + " для автообновления Байта",
     ]);
   }
-  gh(["release", "upload", relTag, ...files.map((f) => f.file), "-R", REPO, "--clobber"], {
-    stdio: "inherit",
-  });
+  const token = ghToken();
+  if (!token) throw new Error("нет токена gh — выполни «gh auth login»");
+  const relId = ghJson(`repos/${REPO}/releases/tags/${relTag}`).id;
+  const oldAssets = ghJson(`repos/${REPO}/releases/${relId}/assets`) || [];
+  for (const f of files) {
+    const name = path.basename(f.file);
+    const old = oldAssets.find((a) => a.name === name);
+    if (old) {
+      // аналог --clobber: сначала удаляем прежний файл с тем же именем
+      gh(["api", "-X", "DELETE", `repos/${REPO}/releases/assets/${old.id}`], { stdio: "ignore" });
+    }
+    const t0 = Date.now();
+    await uploadAsset(relId, f.file, token);
+    const secs = Math.max(1, (Date.now() - t0) / 1000);
+    process.stdout.write("\n");
+    console.log(`залито: ${name} за ${Math.round(secs)} с (${(fs.statSync(f.file).size / 1048576 / secs).toFixed(2)} МБ/с)`);
+  }
 
   const base = `https://github.com/${REPO}/releases/download/${relTag}/`;
   setPart(manifest, "engine-cpu", { version, asset: cpu, url: base + cpu.name });
@@ -220,40 +314,18 @@ async function main() {
   fs.writeFileSync(COMPONENTS, JSON.stringify(manifest, null, 2) + "\n", "utf8");
   console.log("обновлён " + COMPONENTS);
 
-  // заливаем манифест в репозиторий через временный клон и PR: ветка main защищена,
-  // прямой push в неё GitHub отклоняет (из-за этого обновление раньше падало в конце)
+  // заливаем манифест в репозиторий через временный клон
   const tmp = path.join(os.tmpdir(), "bait-manifest-" + Date.now());
-  const branch = "bait/engine-" + version;
-  console.log("обновляю components.json в " + REPO + " через PR");
+  console.log("обновляю components.json в " + REPO);
   execFileSync("git", ["clone", "--depth", "1", `https://github.com/${REPO}.git`, tmp], { stdio: "ignore" });
-  const manifestText = fs.readFileSync(COMPONENTS);
-  fs.writeFileSync(path.join(tmp, "components.json"), manifestText);
-  fs.writeFileSync(path.join(tmp, "launcher", "components.json"), manifestText);
-  execFileSync("git", ["-C", tmp, "switch", "-c", branch], { stdio: "ignore" });
-  execFileSync("git", ["-C", tmp, "add", "components.json", "launcher/components.json"], { stdio: "ignore" });
+  fs.copyFileSync(COMPONENTS, path.join(tmp, "components.json"));
+  execFileSync("git", ["-C", tmp, "add", "components.json"], { stdio: "ignore" });
   execFileSync(
     "git",
     ["-C", tmp, "-c", "user.name=zyxcat", "-c", "user.email=zyxcat@users.noreply.github.com", "commit", "-m", "engine " + version],
     { stdio: "ignore" },
   );
-  execFileSync("git", ["-C", tmp, "push", "-u", "origin", branch], { stdio: "ignore" });
-  const prOut = gh([
-    "pr",
-    "create",
-    "--repo",
-    REPO,
-    "--base",
-    "main",
-    "--head",
-    branch,
-    "--title",
-    "Движок llama.cpp " + version,
-    "--body",
-    "Обновление components.json: движок llama.cpp " + version + ".",
-  ]);
-  const prUrl = prOut.split(/\r?\n/).filter((s) => s.startsWith("https://")).pop() || prOut;
-  console.log("PR: " + prUrl);
-  gh(["pr", "merge", "--repo", REPO, "--squash", "--delete-branch", prUrl], { stdio: "inherit" });
+  execFileSync("git", ["-C", tmp, "push", "origin", "HEAD:main"], { stdio: "ignore" });
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log("готово: движок " + version + " опубликован.");
 }
