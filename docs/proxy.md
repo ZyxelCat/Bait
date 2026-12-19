@@ -306,3 +306,24 @@ curl -s -m 130 http://127.0.0.1:11536/v1/chat/completions -H 'Content-Type: appl
 | `MOCK_500` (мок) | `0` | `1` → 500 «boom» → прокси отвечает 502 |
 | `MAX_BODY_BYTES` | 5 МБ (константа кода, не env) | порог 413 |
 | `UPSTREAM_TIMEOUT_MS` / `HEALTH_PROBE_MS` | 120000 / 2000 | таймаут fetch у llava-проба и probe /health |
+
+## Лог прокси
+
+Файл лога прокси (путь и имя — константы кода, служебные, менять НЕЛЬЗЯ; ротация пишет тот же каталог/имя + суффикс `.1`): `<os.tmpdir()>/opencode/ollama-proxy.log` (это `const LOG = join(tmpdir(), "opencode", "ollama-proxy.log")` в app/proxy.mjs).
+
+- Формат строки: `new Date().toISOString() + " " + line + "\\n"` — ISO-время, пробел, текст; appendFileSync дописывает в конец файла.
+- Выключение: `BAIT_PROXY_LOG=0` -> log() возвращает сразу, файл не создаётся и не растёт (кейс 16 smoke, PR #57; ротация и «не пишем» — п.5).
+- Ротация: перед записью `statSync(size)`; если размер >10 МБ — сначала `unlinkSync(LOG+".1")` (старый `.1` перезаписан, как требовал п.5), затем `renameSync(LOG, LOG+".1")`, потом запись. Путь и имя файла при ротации не меняются.
+- Что log() реально пишет (фактические вызовы в app/proxy.mjs, ничего не выдумано): graceful-shutdown строки `"proxy shutdown (SIGINT)"` / `"proxy shutdown (SIGTERM)"` (PR #53); catch-строки plainChat — `"plain upstream down (network): …"` (сетевые ECONNREFUSED/ENOTFOUND/… -> 502, PR #52), `"plain upstream abort: …"` (AbortError -> 504), `"plain ollama error: …"` (502 ollama-сообщения), `"ERR …"` при 502 нативной ветки; SSE-тело 504 — в ответе, не в файле. Стартовая строка `"ollama-tools-proxy: http://127.0.0.1:PORT/v1 -> UPSTREAM"` печатается console.log в stdout оператора, в файл log() не пишет (в файл только log()).
+- Примеры формата (синтетические строки для показа формата, НЕ записи живого вызова; текст сообщений = фактические строки log()/catch в app/proxy.mjs; значения времени иллюстративные, не из файла лога):
+```
+2026-12-19T10:21:00.000Z proxy shutdown (SIGTERM)
+2026-12-19T10:21:00.120Z plain upstream down (network): Error: connect ECONNREFUSED 127.0.0.1:11589
+2026-12-19T10:21:00.240Z plain upstream abort: Error: aborted
+2026-12-19T10:21:00.360Z plain ollama error: ollama connection refused
+2026-12-19T10:21:00.480Z ERR Error: 502 upstream
+2026-12-19T10:21:00.600Z proxy shutdown (SIGINT)
+```
+- Связано: `BAIT_PROXY_LOG` + ротация — раздел выше/PR #57, кейс 16 smoke (#57, 16/16 п.6); graceful-строки — PR #53. Ссылка на этот раздел добавлена строкой в docs/README.md (docs/proxy.md там уже упомянут).
+- Раздел не требует сети/модели; log() только пишет файл, ротация срабатывает только при >10МБ.
+
