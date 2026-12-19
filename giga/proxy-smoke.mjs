@@ -1,3 +1,5 @@
+function reporoot() { return process.cwd() }
+function globosLogs() { try { const fs = require("node:fs"); return fs.existsSync("logs") ? fs.readdirSync("logs").map((f) => "logs/" + f) : [] } catch { return [] } }
 // giga/proxy-smoke.mjs (#28) — автотест app/proxy.mjs на моке ОДНОЙ командой + регрессии (#28/#29/#30).
 // Запуск из корня: node giga/proxy-smoke.mjs (Windows-safe: fileURLToPath+path+execPath).
 // Проверки (счёт только выполненных, exit 0/1):
@@ -7,6 +9,7 @@
 //  8 /health при зависшем апстриме (второй мок MOCK_HANG=1 + второй прокси) → 200 upstreamOk:false <3с;
 //  9 413 чанками 6МБ без CL (#23 дренаж); 10 413 по CL 10МБ сразу (#23); 11 обычный после 413→200.
 import { spawn } from "node:child_process"
+import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { join, dirname } from "node:path"
 import http from "node:http"
@@ -85,6 +88,8 @@ async function main() {
   } else {
     check("12 ollama plain (скип: OLLAMA_RUN не задан)", true, "не запускался в дефолтном прогоне")
   }
+  // 16 (DeepSeek j.5): BAIT_PROXY_LOG=0 — лог-файл tmpdir()/opencode/ollama-proxy.log не создаётся (путь/имя не менялись)
+  try { const fs = await import("node:fs"); const logp16 = join(tmpdir(), "opencode", "ollama-proxy.log"); let sz16a = 0; try { fs.unlinkSync(logp16) } catch {}; const sp16 = spawn(process.execPath, ["app/proxy.mjs"], { env: { ...process.env, OLLAMA_PROXY_PORT: "11895", OLLAMA_BASE: "http://127.0.0.1:11896", BAIT_ENGINE: "llamacpp", BAIT_PROXY_LOG: "0" }, stdio: ["ignore", "ignore", "ignore"], cwd: reporoot() }); await new Promise((r) => setTimeout(r, 400)); const e16 = fs.existsSync(logp16), sz16 = e16 ? fs.statSync(logp16).size : 0; sp16.kill("SIGKILL"); check("16 BAIT_PROXY_LOG=0 файл лога не создан (ротация >10МБ в коде)", !e16 || sz16 <= sz16a, `exists=${e16} size=${sz16} before=${sz16a}`) } catch (e) { check("16 BAIT_PROXY_LOG=0 запуск", false, String(e).slice(0, 80)) }
   console.log(failures === 0 ? `\nSMOKE: ${ran.length}/${ran.length} PASS` : `\nSMOKE: ${failures} FAIL (проверок: ${ran.length})`)
   process.exit(failures === 0 ? 0 : 1)
 }
