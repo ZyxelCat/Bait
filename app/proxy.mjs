@@ -766,5 +766,12 @@ const server = http.createServer(async (req, res) => {
 })
 
 server.listen(PORT, "127.0.0.1", () => {
+  const shutdownSig = (sig) => () => {
+    log("proxy shutdown (" + sig + ")") // #53 DeepSeek: строка в лог, потом close, 3с дожить
+    server.close(() => process.exit(0))
+    setTimeout(() => process.exit(0), 3000)
+  }
+  process.on("SIGINT", shutdownSig("SIGINT"))
+  process.on("SIGTERM", shutdownSig("SIGTERM"))
   console.log(`ollama-tools-proxy: http://127.0.0.1:${PORT}/v1 -> ${OLLAMA}`)
 })

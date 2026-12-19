@@ -1,3 +1,4 @@
+function reporoot() { return process.cwd() }
 // giga/proxy-smoke.mjs (#28) — автотест app/proxy.mjs на моке ОДНОЙ командой + регрессии (#28/#29/#30).
 // Запуск из корня: node giga/proxy-smoke.mjs (Windows-safe: fileURLToPath+path+execPath).
 // Проверки (счёт только выполненных, exit 0/1):
@@ -111,6 +112,13 @@ async function main() {
       check("14 POST 502<=5с (не 504, не 200-empty)", r14p.status === 502 && postDt <= 5000, `s=${r14p.status} dt=${postDt} b=${r14p.body.slice(0, 80)}`)
     } finally { p14.kill() }
   } catch (e) { check("14 upstream-down запуск", false, String(e).slice(0, 80)) }
+  // 15g (DeepSeek п.4 graceful / PR #53): SIGTERM -> exit 0 + 'proxy shutdown (SIGTERM)' в stdout (child.kill = SIGTERM, Windows-safe; reporoot cwd)
+  if (process.platform === "win32") {
+    // DeepSeek 09:35: Windows child.kill() = TerminateProcess - SIGTERM не доставляется => graceful-обработчик не срабатывает; скип как кейс 12; Linux - настоящая проверка ниже
+    check("15g SIGTERM graceful (скип Windows: child.kill=TerminateProcess не доставляет SIGTERM; Linux реальная проверка)", true, "Windows skip кейс12-паттерн")
+  } else {
+  try { let out15g = ""; const sp15g = spawn(process.execPath, ["app/proxy.mjs"], { env: { ...process.env, OLLAMA_PROXY_PORT: "11797", OLLAMA_BASE: "http://127.0.0.1:11798", BAIT_ENGINE: "llamacpp" }, stdio: ["ignore", "pipe", "ignore"], cwd: reporoot() }); sp15g.stdout.on("data", (c) => (out15g += c.toString())); await new Promise((r) => setTimeout(r, 500)); sp15g.kill(); const c15g = await new Promise((r) => sp15g.on("exit", (code) => r(code))); check("15g SIGTERM graceful exit 0 + proxy shutdown (SIGTERM)", c15g === 0 && out15g.includes("proxy shutdown (SIGTERM)"), `exit=${c15g} logHas=${out15g.includes("proxy shutdown (SIGTERM)")}`); try { sp15g.kill("SIGKILL") } catch {} } catch (e) { check("15g SIGTERM запуск", false, String(e).slice(0, 80)) }
+  }
   console.log(failures === 0 ? `\nSMOKE: ${ran.length}/${ran.length} PASS` : `\nSMOKE: ${failures} FAIL (проверок: ${ran.length})`)
   process.exit(failures === 0 ? 0 : 1)
 }
