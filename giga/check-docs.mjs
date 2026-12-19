@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..")
+const normRel = (r) => String(r).replace(/\\/g, '/').trim();
 const MARK_LINE = /^(<{7}|={7}|>{7})/
 const MARK_SYM = ["<<<<<<<", "=======", ">>>>>>>"]
 const DOC_EXTS = [".md", ".mjs", ".mdx"]
@@ -54,6 +55,36 @@ function cleanPath(raw) {
 const NON_PATH = /(blob|issues|wiki|pull|tree|commit)\/|github\.com|http|%\d|<|>|\s|\/giga\//
 const NON_REPO_PREFIX = /^(tools\/|data\/|db\/|models\/wiki\/|models\/blob\/|models\/issues\/)/
 
+
+function checkOrphansRc() {
+  const dir = join(ROOT, "docs");
+  const readmeText = readFileSync(join(ROOT, "docs", "README.md"), "utf8");
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith(".md") || f === "README.md") continue;
+    if (readmeText.includes("docs/" + f) || readmeText.includes(f)) continue;
+    problems++;
+    console.log("ORPHAN docs/" + f + " не упомянут в docs/README.md");
+  }
+}
+function checkLinksRc() {
+  const walkL = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f2 = join(d, e.name);
+      if (e.isDirectory() && !IGNORE_DIRS.has(e.name) && !e.name.startsWith(".")) walkL(f2);
+      else if (e.isFile() && (e.name.endsWith(".md") || e.name.endsWith(".mdx"))) {
+        const c = readFileSync(f2, "utf8");
+        const rel2 = relative(ROOT, f2);
+        for (const m of c.matchAll(/$$[^$$]+$$$\(([^)\s]+)\.md(#[^)\s]*)?\)/g)) {
+          const tgt2 = cleanPath(m[1] + ".md");
+          if (!tgt2 || tgt2.startsWith("http") || tgt2.includes("github.com") || tgt2.startsWith("#") || tgt2.includes("mailto:")) continue;
+          if (NON_REPO_PREFIX.test(tgt2) || KNOWN_MISSING.has(tgt2) || KNOWN_MISSING_PREFIXES.has(tgt2.split("/")[0] + "/")) continue;
+          if (!existsSync(join(ROOT, tgt2))) { problems++; console.log("BROKEN doc-link " + rel2 + " -> " + tgt2); }
+        }
+      }
+    }
+  };
+  walkL(ROOT);
+}
 function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
