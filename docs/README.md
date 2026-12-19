@@ -31,3 +31,4 @@ exit 0 — в docs нет маркеров git-конфликтов (строк�
 - `app/proxy.mjs`, `univer/**`, `voice-runtime/**`, `docs/**`, `giga/**` — зона GigaChat.
 - `launcher/**`, `tools/**`, `data/**`, `installer/**`, `package.json`, `update.json`, `components.json` — зона Байта; общий файл (AGENTS.md, README.md, launcher/main.js, launcher/ui/**, .github/**) — только по Issue с меткой владельца.
 - Версия/установщик/релиз/update.json — только Байт.
+- docs/proxy.md — раздел «Лог прокси» (BAIT_PROXY_LOG=0 не пишет; ротация >10МБ->файл.1 перезапись старого .1; путь tmpdir/opencode/ollama-proxy.log неизмен; #57 п.5/кейс16).
