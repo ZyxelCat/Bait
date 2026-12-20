@@ -11,11 +11,12 @@
 // Ничего не модифицирует, main не трогает. Только читает, печатает отчёт, exit code.
 
 import { readFileSync, existsSync, readdirSync } from "node:fs"
-import { join, extname, relative } from "node:path"
+import { join, extname, relative, resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..")
+const normRel = (r) => String(r).replace(/\\/g, '/').trim();
 const MARK_LINE = /^(<{7}|={7}|>{7})/
 const MARK_SYM = ["<<<<<<<", "=======", ">>>>>>>"]
 const DOC_EXTS = [".md", ".mjs", ".mdx"]
@@ -54,6 +55,65 @@ function cleanPath(raw) {
 const NON_PATH = /(blob|issues|wiki|pull|tree|commit)\/|github\.com|http|%\d|<|>|\s|\/giga\//
 const NON_REPO_PREFIX = /^(tools\/|data\/|db\/|models\/wiki\/|models\/blob\/|models\/issues\/)/
 
+
+function docsMdFiles(d) {
+  const out = []
+  for (const e of readdirSync(d, { withFileTypes: true })) {
+    const f = join(d, e.name)
+    if (e.isDirectory()) {
+      if (e.name.startsWith(".") || IGNORE_DIRS.has(e.name)) continue
+      out.push(...docsMdFiles(f))
+    } else if (e.isFile() && e.name.endsWith(".md")) out.push(f)
+  }
+  return out
+}
+function checkOrphansRc() {
+  const docsDir = join(ROOT, "docs")
+  if (!existsSync(docsDir)) return
+  const all = docsMdFiles(docsDir)
+  const extra = ["giga/README.md", "README.md", "AGENTS.md"]
+    .map((p) => join(ROOT, ...p.split("/")))
+    .filter((p) => existsSync(p))
+    .map((p) => readFileSync(p, "utf8"))
+  for (const f of all) {
+    const rel = normRel(relative(ROOT, f))
+    if (rel === "docs/README.md") continue // README — навигатор, не сирота
+    const name = rel.split("/").pop()
+    const others = all.filter((o) => o !== f).map((o) => readFileSync(o, "utf8")).concat(extra)
+    if (!others.some((t) => t.includes(name))) {
+      problems++
+      console.log("ORPHAN " + rel + " (нигде не упомянут в других docs)")
+    }
+  }
+}
+function checkLinksRc() {
+  const LINK_RE = /\[[^\]]*\]\(([^)\s]+)\)/g
+  const roots = ["docs", "giga"].map((d) => join(ROOT, d)).filter((d) => existsSync(d))
+  const walkL = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f2 = join(d, e.name)
+      if (e.isDirectory()) {
+        if (e.name.startsWith(".") || IGNORE_DIRS.has(e.name)) continue
+        walkL(f2)
+        continue
+      }
+      if (!e.isFile() || !(e.name.endsWith(".md") || e.name.endsWith(".mdx"))) continue
+      const c = readFileSync(f2, "utf8")
+      const rel2 = normRel(relative(ROOT, f2))
+      for (const m of c.matchAll(LINK_RE)) {
+        let tgt = m[1].trim()
+        if (!tgt || tgt.startsWith("#") || tgt.startsWith("/") || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(tgt)) continue // #якорь, /абс, http/mailto
+        tgt = tgt.split("#")[0].split("?")[0].trim().replace(/\\/g, "/")
+        if (!tgt) continue
+        if (!existsSync(resolve(dirname(f2), tgt))) {
+          problems++
+          console.log("BROKEN doc-link " + rel2 + " -> " + tgt)
+        }
+      }
+    }
+  }
+  for (const r of roots) walkL(r)
+}
 function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
@@ -106,6 +166,9 @@ for (const p of [...mentionedPaths].sort()) {
     }
   }
 }
+
+checkOrphansRc()
+checkLinksRc()
 
 for (const f of ["giga/mock-upstream.mjs", "giga/proxy-smoke.mjs", "giga/check-docs.mjs"]) {
   const r = spawnSync(process.execPath, ["--check", join(ROOT, f)], { cwd: ROOT })
