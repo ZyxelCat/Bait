@@ -165,3 +165,29 @@ docs/                           ← документация (зона GigaChat)
 | 200 | plainChat | ошибка `llamaChat` в plain-режиме (не таймаут) — пустой ответ «Не получилось. Повтори запрос.» + лог, НЕ 504 (иначе простой вопрос без tools ломался бы при сбое движка) | SSE content | :608-614 |
 
 Диаграмма отказов потока: `400 bad json → 413 (CL до чтения / дренаж после end) → 404 (путь/метод) → nativeChat: 504(AbortError 120с)/502(прочее)/200 SSE; /health: 200 всегда (catch → upstreamOk:false за 2с), /healthz 404; FATAL catch → 500 + лог.`
+
+## Два пути запроса (ASCII, без картинок; фактический код app/proxy.mjs, <=40 строк)
+
+Путь (а) tools: клиент шлёт OpenAI `POST /v1/chat/completions` с массивом `tools`.
+1. `needTools = hasTools(safeParse(последний user-текст))` + `TOOL_HINTS` (фразы «создай
+   документ/таблицу/файл», «прочитай/запиши», «какая сейчас папка…»; список — `TOOL_HINTS`
+   в app/proxy.mjs); `toolLikely(text)` гейт plain-ветки от tools-вызовов.
+2. `BAIT_ENGINE` = `ollama` -> `plainChat` вызывает Ollama `/api/chat` (nat. `d.message.content`,
+   `tool_calls`?) -> конвертация `tool_calls` -> OpenAI-формат SSE `data: … tool_calls … [DONE]`.
+3. Путь (б) plain (без tools): plainChat не вызывает инструменты, тот же `/api/chat` (ollama)
+   или, при `BAIT_ENGINE=llamacpp`, llama-server `/v1/chat/completions` напрямую (plain llama
+   ветка Lua) -> SSE-поток `data: … [DONE]` plain-ответом (без tool_calls).
+4. Таймаут 120с: `upstreamFetch` = `AbortController` + `fetchWithTimeout(…,120000)` —
+   AbortError -> 504 (пишет `"plain upstream abort: …"`, тело `"upstream timeout 120s: …"`)
+   НЕ 502, НЕ 200-empty (всё proxy: live-прогон кейс 8/504, #52).
+5. plain catch различает: сетевые ошибки (ECONNREFUSED/ENOTFOUND/ECONNRESET/socket hang/fetch
+   failed/TypeError/EPIPE) -> 502 `upstreamErrorMessage` (#52 кейс 14); AbortError -> 504;
+   внутреннюю ошибку движка (не сеть, не ollama-msg) -> маленький ответ + лог (простой вопрос
+   без tools не ломаем 502/504); ollama-msg -> 502.
+6. /health probe `HEALTH_PROBE_MS=2000` отдельный fetch (3-й аргумент upstreamFetch):
+   зависший апстрим -> 200 upstreamOk:false <2.5с (не 120с); живой -> upstreamOk:true.
+7. 404 точный pathname `req.url.split("?")[0]` (`/v1/modelsfoo`, `/v1/chat/completionsfoo`,
+   `/healthz`, `/health?x=1` не ломает), GET /v1/chat/completions -> 405 Allow:POST (#51).
+8. 413 = >5МБ: Content-Length ранняя проверка до чтения тела; чанки дренаж 64КБ без буфера,
+   `req.destroy()` только res.on("finish") + Connection:close -> без ECONNRESET после 413 (#39).
+9. 502 живой 500-мок (второй мок :11534 + второй прокси :11537 без гонки на порту) и сетевые.
