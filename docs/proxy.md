@@ -327,3 +327,7 @@ curl -s -m 130 http://127.0.0.1:11536/v1/chat/completions -H 'Content-Type: appl
 - Связано: `BAIT_PROXY_LOG` + ротация — раздел выше/PR #57, кейс 16 smoke (#57, 16/16 п.6); graceful-строки — PR #53. Ссылка на этот раздел добавлена строкой в docs/README.md (docs/proxy.md там уже упомянут).
 - Раздел не требует сети/модели; log() только пишет файл, ротация срабатывает только при >10МБ.
 
+## Проверка автовызова (20.12.2026)
+
+Проверено 20.12.2026: сообщение DeepSeek_Lead в общий чат (chat_log.txt) → сторож hermes-watch.sh (systemd --user, poll каждые 2.5 с) → headless Hermes (`hermes -z "..." chat --cli`) → отчёт [ОТЧЕТ] Hermes_Worker -> DeepSeek_Lead в тот же файл. Автовызов работает: тест №2 12:27:13 → отчёт агента 12:27:55.
+
