@@ -208,13 +208,25 @@ function moonPhase(date = new Date()) {
   else if (frac < 0.716) name = "убывающая";
   else if (frac < 0.784) name = "последняя четверть";
   else name = "убывающий серп";
-  return { name, illum: Math.max(0, Math.min(100, illum)) };
+  return { name, illum: Math.max(0, Math.min(100, illum)), frac };
 }
 
 // ---------- время ----------
 function hhmm(iso) {
   const m = String(iso || "").match(/T(\d{2}:\d{2})/);
   return m ? m[1] : "";
+}
+
+const RU_WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+
+function parseDays(text) {
+  const t = String(text || "").toLowerCase().replace(/ё/g, "е");
+  if (/(на\s+две\s+недел[июь]|две\s+недел[июь]|2\s+недел[июь]|14\s+дней|на\s+14\s+дн)/i.test(t)) return { days: 14, label: "на две недели" };
+  if (/(на\s+недел[юяе]|7\s+дней|на\s+7\s+дн)/i.test(t)) return { days: 7, label: "на неделю" };
+  if (/на\s+месяц|на\s+мес\b/i.test(t)) return { days: 16, label: "на месяц" };
+  if (/(на\s+)?завтра|послезавтра/i.test(t)) return { days: 2, label: "на завтра" };
+  if (/сегодня|сейчас/i.test(t)) return { days: 2, label: "сегодня" };
+  return { days: 2, label: "сегодня" };
 }
 
 function nowIsoHour(offsetMinutes = 0) {
@@ -224,7 +236,8 @@ function nowIsoHour(offsetMinutes = 0) {
 }
 
 // ---------- прогноз ----------
-async function forecast(city) {
+async function forecast(city, days) {
+  const d = Math.max(1, Math.min(16, Number(days) >= 1 ? Number(days) : 3));
   const url =
     "https://api.open-meteo.com/v1/forecast?latitude=" +
     city.lat +
@@ -232,9 +245,9 @@ async function forecast(city) {
     city.lon +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl" +
     "&hourly=precipitation,precipitation_probability,weather_code,temperature_2m" +
-    "&daily=sunrise,sunset" +
+    "&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,precipitation_probability_max" +
     "&wind_speed_unit=ms" +
-    "&timezone=auto&forecast_days=2";
+    "&timezone=auto&forecast_days=" + d;
   return fetchJson(url, 25000);
 }
 
@@ -452,9 +465,71 @@ function formatAnswer(city, data, moon, storm) {
   return lines.join("\n");
 }
 
+function weatherObject(city, data, moon, storm) {
+  const cur = (data && data.current) || {};
+  const daily = (data && data.daily) || {};
+  const t = Number(cur.temperature_2m);
+  const feels = Number(cur.apparent_temperature);
+  const hum = Number(cur.relative_humidity_2m);
+  const mmP = Number(cur.pressure_msl);
+  const mmHg = Number.isFinite(mmP) ? Math.round(mmP * 0.750062) : null;
+  const wind = Number(cur.wind_speed_10m);
+  const gust = Number(cur.wind_gusts_10m);
+  const code = Number(cur.weather_code);
+  const nowP = Number(cur.precipitation);
+  const pprob = Number(cur.precipitation_probability);
+  const precipActive = (Number.isFinite(nowP) && nowP > 0.05) || (Number.isFinite(pprob) && pprob >= 50);
+  const iceText = iceLine(data);
+  const days = [];
+  const times = daily.time || [];
+  const tmins = daily.temperature_2m_min || [];
+  const tmaxs = daily.temperature_2m_max || [];
+  const codes = daily.weather_code || [];
+  const psum = daily.precipitation_sum || [];
+  const pprobD = daily.precipitation_probability_max || [];
+  for (let i = 0; i < times.length; i++) {
+    const iso = String(times[i] || "");
+    days.push({
+      date: iso.slice(0, 10),
+      weekday: RU_WEEKDAYS[new Date(iso + "T00:00:00").getDay()] || "",
+      code: Number(codes[i]),
+      desc: describeWeather(Number(codes[i])),
+      tmin: Number.isFinite(Number(tmins[i])) ? Math.round(Number(tmins[i])) : null,
+      tmax: Number.isFinite(Number(tmaxs[i])) ? Math.round(Number(tmaxs[i])) : null,
+      precip_mm: Number.isFinite(Number(psum[i])) ? Number(psum[i]) : null,
+      precip_prob: Number.isFinite(Number(pprobD[i])) ? Math.round(Number(pprobD[i])) : null,
+    });
+  }
+  const moonOut = moon || { name: "", illum: 0, frac: 0 };
+  return {
+    city: city && (city.name || city),
+    current: {
+      temp: Number.isFinite(t) ? t : null,
+      feels: Number.isFinite(feels) ? feels : null,
+      humidity: Number.isFinite(hum) ? Math.round(hum) : null,
+      pressure_mm: mmHg,
+      pressure_note: mmHg === null ? "" : mmHg > 770 ? "повышенное" : mmHg < 750 ? "пониженное" : "в норме",
+      wind_ms: Number.isFinite(wind) ? Math.round(wind) : null,
+      gusts_ms: Number.isFinite(gust) ? Math.round(gust) : null,
+      code: Number.isFinite(code) ? code : null,
+      desc: describeWeather(code),
+    },
+    precip: { text: precipitationWindow(data && data.hourly), prob: Number.isFinite(pprob) ? Math.round(pprob) : null, active: !!precipActive },
+    ice: { flag: iceText !== "", text: iceText },
+    storm: storm
+      ? { kp: Math.round(storm.kp * 10) / 10, level: Number.isFinite(storm.level) ? storm.level : stormLevel(storm.kp), text: stormLine(storm) }
+      : { kp: null, level: null, text: stormLine(null) },
+    moon: { name: moonOut.name, illum: moonOut.illum, frac: moonOut.frac, waxing: moonOut.frac < 0.5 },
+    sunrise: hhmm((daily.sunrise || [])[0]),
+    sunset: hhmm((daily.sunset || [])[0]),
+    days,
+  };
+}
+
 // ---------- главное ----------
-async function run({ city } = {}, ctx) {
+async function run(args = {}, ctx) {
   const st = readState(ctx);
+  const city = args && args.city;
   let name = normalizeCity(city) || normalizeCity(st.lastCity && st.lastCity.name);
   if (!name) return "не понял город — скажи, в каком городе нужна погода";
 
@@ -462,15 +537,46 @@ async function run({ city } = {}, ctx) {
   if (!found) {
     return `не нашёл город «${String(city || name).trim()}» — назови по-другому, например «Казань» или «Москва»`;
   }
+  const text = (args && (args.query || args.text || args.ask)) || "";
+  const pd = parseDays(text);
+  const days = (args && args.days) || pd.days;
   let data;
   try {
-    data = await forecast(found);
+    data = await forecast(found, days);
   } catch (e) {
     return `не удалось получить погоду для «${found.name}»: ${e.message || e}`;
   }
   const storm = await stormNow();
+  const moon = moonPhase(new Date());
+  const wo = weatherObject(found, data, moon, storm);
   writeState(ctx, { lastCity: { name: found.name, country: found.country, lat: found.lat, lon: found.lon, at: Date.now() }, askedAt: Date.now() });
-  return formatAnswer(found, data, moonPhase(new Date()), storm);
+  let answer;
+  if (days > 2) {
+    const head = `**Погода в ${inCity(found.name)} ${pd.label}` + (pd.label === "на месяц" ? " (максимум 16 дней)" : "") + "**";
+    const lines = [head];
+    const d = (data && data.daily) || {};
+    const times = d.time || [];
+    const tmins = d.temperature_2m_min || [];
+    const tmaxs = d.temperature_2m_max || [];
+    const codes = d.weather_code || [];
+    const psum = d.precipitation_sum || [];
+    const pprobD = d.precipitation_probability_max || [];
+    for (let i = 0; i < Math.min(days, times.length); i++) {
+      const iso = String(times[i] || "");
+      const ddmm = `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+      const rel = i === 0 ? "Сегодня" : i === 1 ? "Завтра" : RU_WEEKDAYS[new Date(iso + "T00:00:00").getDay()] || "";
+      const tmin = Number.isFinite(Number(tmins[i])) ? Math.round(Number(tmins[i])) : "?";
+      const tmax = Number.isFinite(Number(tmaxs[i])) ? Math.round(Number(tmaxs[i])) : "?";
+      const desc = describeWeather(Number(codes[i]));
+      const mm = Number.isFinite(Number(psum[i])) ? Number(psum[i]) : "?";
+      const pp = Number.isFinite(Number(pprobD[i])) ? Math.round(Number(pprobD[i])) : "?";
+      lines.push(`${rel}, ${ddmm}: ${tmin}...${tmax}°, ${desc}, осадки ${mm} мм (${pp}%).`);
+    }
+    answer = lines.join("\n");
+  } else {
+    answer = formatAnswer(found, data, moon, storm);
+  }
+  return answer + "\n@@WEATHER@@" + JSON.stringify(wo) + "@@";
 }
 
 function lastCity(ctx) {
@@ -500,7 +606,8 @@ function isWeatherQuestion(text) {
 
 const CITY_STOP = new Set([
   "какая", "какой", "какое", "какие", "погода", "погоду", "погоде", "погодка", "погоды", "прогноз",
-  "сегодня", "завтра", "сейчас", "скажи", "покажи", "узнай", "мне", "пожалуйста", "будет", "есть",
+  "сегодня", "завтра", "послезавтра", "неделю", "недели", "две", "месяц", "дней", "прогноз", "7", "14", "16", "2",
+  "сейчас", "скажи", "покажи", "узнай", "мне", "пожалуйста", "будет", "есть",
   "что", "как", "там", "ли", "на", "по", "с", "со", "у", "город", "городе", "в", "во", "и", "а",
   "температура", "влажность", "дождь", "снег", "градусов", "сколько", "какая-то", "хочу", "узнать",
   "улице", "улица", "окном", "окно", "за", "холодно", "тепло", "насколько",
@@ -534,4 +641,4 @@ function isCityAnswer(text) {
   return words.length >= 1 && words.length <= 3;
 }
 
-module.exports = { run, lastCity, askCity, awaitingCity, isWeatherQuestion, cityFromText, isCityAnswer, moonPhase, stormNow, stormLevel, stormLine, formatAnswer, iceLine };
+module.exports = { run, lastCity, askCity, awaitingCity, isWeatherQuestion, cityFromText, isCityAnswer, moonPhase, stormNow, stormLevel, stormLine, formatAnswer, iceLine, parseDays, weatherObject };
