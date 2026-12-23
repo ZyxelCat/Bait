@@ -2688,6 +2688,7 @@ function musicTogglePlay() {
 }
 
 function musicPaint() {
+  try { aimpPaint(); } catch (e) {}
   const lastOnly = !musicCur && musicLastTrack ? musicLastTrack : null;
   const shown = musicCur || lastOnly;
   musicNowEl.textContent = shown ? shown.title || "трек" : "трек не выбран";
@@ -2736,6 +2737,7 @@ function musicPaintTime() {
   const pct = dur ? String(Math.round((Math.min(cur, dur) / dur) * 1000)) : "0";
   const timeText = musicFmt(cur) + " / " + musicFmt(dur);
   const leftText = dur && cur < dur ? "осталось " + musicFmt(dur - cur) : "";
+  try { aimpWavePaint(); } catch (e) {}
   if (!musicSeeking) {
     if (musicSeekEl) musicSeekEl.value = pct;
     if (miniSeekEl) miniSeekEl.value = pct;
@@ -2779,6 +2781,7 @@ function musicBindSeek(el) {
 }
 musicBindSeek(musicSeekEl);
 musicBindSeek(miniSeekEl);
+aimpInit();
 
 function musicTabPaint() {
   const local = musicSource === "local";
@@ -3016,7 +3019,7 @@ function plPaint() {
   plRenBtn.disabled = !cur;
   plDelBtn.disabled = !cur;
   plShuffleBtn.classList.toggle("on", musicShuffle);
-  plRepeatBtn.classList.toggle("on", musicRepeat);
+  plRepeatBtn.classList.toggle("on", musicRepeat > 0);
 }
 
 function plReload() {
@@ -3086,6 +3089,272 @@ async function musicToggleRec() {
   }
 }
 
+// ---------- AIMP-панель в #musicPanel: волна, управление, скины ----------
+function aimpHash(s) {
+  let h = 5381;
+  for (let i = 0; i < String(s || "").length; i++) h = ((h * 31 + String(s).charCodeAt(i)) | 0) >>> 0;
+  return h >>> 0;
+}
+
+function aimpFmtSec(sec) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  const pad = (x) => String(x).padStart(2, "0");
+  return h ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s);
+}
+
+// псевдо-волна из хеша имени трека: детерминированная, без декодирования аудио
+function aimpWaveBars(name, n) {
+  const h = aimpHash(name);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const hh = aimpHash(h + ":" + i + ":" + (name || ""));
+    out.push(6 + (hh % 25)); // 6..30
+  }
+  return out;
+}
+
+// 4 встроенных скина: значения CSS-переменных плеера (тёмный в стиле чата + зелёный по умолчанию)
+const AIMP_SKINS = {
+  aimpGreen: { name: "AIMP зелёный", css: "#musicPanel{--pl-bg:#141c26;--pl-panel:#1b2633;--pl-accent:#2ecc40;--pl-accent2:#1f9e31;--pl-text:#e8eef4;--pl-muted:#9db0c2;--pl-row:#1e2a38;--pl-row-current:#203523;--pl-wave:#29403a;--pl-wave-dim:#1c2936;--pl-border:#2b3a4d;--pl-cover:#223044;}" },
+  aimpBlue: { name: "AIMP синий", css: "#musicPanel{--pl-bg:#141e2c;--pl-panel:#1a283a;--pl-accent:#4aa8ff;--pl-accent2:#2f7fd0;--pl-text:#e6eef7;--pl-muted:#9db2c8;--pl-row:#1d2b3d;--pl-row-current:#1d334d;--pl-wave:#263a52;--pl-wave-dim:#1b2a3c;--pl-border:#2c3e54;--pl-cover:#22334d;}" },
+  nightGraphite: { name: "Ночной графит", css: "#musicPanel{--pl-bg:#101318;--pl-panel:#161a21;--pl-accent:#b8c2cc;--pl-accent2:#8ea0b0;--pl-text:#d7dde4;--pl-muted:#7c8692;--pl-row:#1a1e26;--pl-row-current:#222a33;--pl-wave:#262c36;--pl-wave-dim:#1b1f27;--pl-border:#262c36;--pl-cover:#1d222b;}" },
+  light: { name: "Светлый", css: "#musicPanel{--pl-bg:#eef2f6;--pl-panel:#ffffff;--pl-accent:#1f7a3d;--pl-accent2:#176030;--pl-text:#1c242c;--pl-muted:#6b7684;--pl-row:#e3e9ef;--pl-row-current:#d7e8df;--pl-wave:#cfe0e8;--pl-wave-dim:#dfe6ec;--pl-border:#c9d2dc;--pl-cover:#e6ecf2;}" },
+};
+let aimpSkin = "aimpGreen";
+
+function aimpSkinApply(name, save) {
+  const key = name && AIMP_SKINS[name] ? name : Object.keys(AIMP_SKINS).includes(name || "") ? name : "aimpGreen";
+  const s = AIMP_SKINS[key] || AIMP_SKINS.aimpGreen;
+  let st = document.getElementById("musicSkinStyle");
+  if (!st) { st = document.createElement("style"); st.id = "musicSkinStyle"; document.head.appendChild(st); }
+  let finalCss = String(s.css || "");
+  const bodyEl = document.getElementById("musicPanel");
+  if (bodyEl && finalCss.indexOf(".music-player-skin") >= 0) { finalCss = finalCss.replace(/\.music-player-skin/g, "#musicPanel"); bodyEl.classList.add("music-player-skin"); } else if (bodyEl && /--pl-/.test(finalCss) && finalCss.indexOf("#musicPanel") < 0 && finalCss.indexOf(":root") < 0) { finalCss = "#musicPanel{" + finalCss + "}"; }
+  st.textContent = finalCss;
+  aimpSkin = key;
+  if (save) try { window.bait.settingsSet({ musicSkin: key }); } catch (e) {}
+  const sel = document.getElementById("aimpSkinSel");
+  if (sel) sel.value = key;
+}
+
+function aimpSkinList() {
+  const sel = document.getElementById("aimpSkinSel");
+  if (!sel) return;
+  sel.innerHTML = "";
+  const keys = Object.keys(AIMP_SKINS);
+  for (const k of keys) { const o = document.createElement("option"); o.value = k; o.textContent = AIMP_SKINS[k].name; sel.appendChild(o); }
+  const custom = (window.bait && window.bait.settingsGet ? null : null);
+  void custom;
+}
+
+// карточки трека: обложка-заглушка, формат, статус
+function aimpIconSvg(code, big) {
+  const c = Number(code) || 0;
+  const s = big ? 'width="44" height="44" viewBox="0 0 44 44"' : 'width="18" height="18" viewBox="0 0 44 44"';
+  if (c >= 95) return '<svg ' + s + ' aria-hidden="true"><path d="M13 34 L19 22 L22 14 L25 22 L31 34" fill="#f5cc4c" stroke="#e0a81f" stroke-width="1.6"/><g stroke="#f2d98a" stroke-width="1.5" stroke-linecap="round"><line x1="22" y1="9" x2="22" y2="13"/><line x1="13" y1="16" x2="17" y2="19"/><line x1="27" y1="16" x2="31" y2="20"/></g></svg>';
+  if (c >= 85) return '<svg ' + s + ' aria-hidden="true"><rect x="7" y="15" rx="5" width="30" height="18" fill="#bfd2e4" stroke="#8fa5ba" stroke-width="1.4"/><circle cx="18" cy="22" r="8" fill="#cfe0ee"/><g stroke="#7fb6e8" stroke-width="1.8" stroke-linecap="round"><line x1="11" y1="36" x2="11" y2="40"/><line x1="20" y1="36" x2="20" y2="40"/><line x1="29" y1="36" x2="29" y2="40"/></g><circle cx="23" cy="34" r="2.2" fill="#fff" stroke="#b9d2e8" stroke-width="1"/></svg>';
+  if (c >= 80) return '<svg ' + s + ' aria-hidden="true"><rect x="7" y="14" rx="5" width="30" height="19" fill="#bfd2e4" stroke="#8fa5ba" stroke-width="1.4"/><circle cx="18" cy="22" r="9" fill="#cfe0ee"/><g stroke="#7fb6e8" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="35" x2="12" y2="41"/><line x1="20" y1="36" x2="20" y2="41"/><line x1="28" y1="35" x2="28" y2="41"/></g></svg>';
+  if (c >= 71) return '<svg ' + s + ' aria-hidden="true"><rect x="7" y="15" rx="5" width="30" height="18" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="18" cy="22" r="8" fill="#dbe6f1"/><g fill="#ffffff" stroke="#b9d2e8" stroke-width="1.2"><circle cx="13" cy="36" r="2.6"/><circle cx="21" cy="38" r="2.6"/><circle cx="29" cy="36" r="2.6"/></g></svg>';
+  if (c >= 61) return '<svg ' + s + ' aria-hidden="true"><rect x="7" y="14" rx="5" width="30" height="19" fill="#bfd2e4" stroke="#8fa5ba" stroke-width="1.4"/><circle cx="18" cy="22" r="9" fill="#cfe0ee"/><g stroke="#7fb6e8" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="35" x2="12" y2="41"/><line x1="20" y1="36" x2="20" y2="41"/><line x1="28" y1="35" x2="28" y2="41"/></g></svg>';
+  if (c >= 51) return '<svg ' + s + ' aria-hidden="true"><rect x="7" y="15" rx="5" width="30" height="18" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="17" cy="24" r="8" fill="#dbe6f1"/><circle cx="30" cy="22" r="7" fill="#dbe6f1"/><g stroke="#7fb6e8" stroke-width="1.7" stroke-linecap="round"><line x1="12" y1="36" x2="12" y2="40"/><line x1="19" y1="37" x2="19" y2="40"/><line x1="26" y1="36" x2="26" y2="40"/></g></svg>';
+  if (c >= 45) return '<svg ' + s + ' aria-hidden="true"><rect x="5" y="14" rx="5" width="34" height="20" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="14" cy="25" r="7" fill="#dbe6f1"/><circle cx="30" cy="24" r="7" fill="#dbe6f1"/><line x1="6" y1="34" x2="38" y2="34" stroke="#8ea9bd" stroke-width="2" stroke-linecap="round"/></svg>';
+  if (c === 3) return '<svg ' + s + ' aria-hidden="true"><rect x="7" y="16" rx="5" width="30" height="19" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="16" cy="25" r="9" fill="#dbe6f1"/><circle cx="30" cy="22" r="8" fill="#dbe6f1"/></svg>';
+  if (c === 2) return '<svg ' + s + ' aria-hidden="true"><circle cx="30" cy="16" r="8" fill="#f7c948" stroke="#e8a81a" stroke-width="1.3"/><g stroke="#f4d47a" stroke-width="1.4" stroke-linecap="round"><line x1="30" y1="10" x2="30" y2="14"/><line x1="33" y1="13" x2="35" y2="15"/></g><rect x="6" y="18" rx="5" width="30" height="18" fill="#d8e2ee" stroke="#9aa7b8" stroke-width="1.4"/><circle cx="16" cy="26" r="8" fill="#e4edf4"/></svg>';
+  return '<svg ' + s + ' aria-hidden="true"><circle cx="22" cy="22" r="11" fill="#f7c948" stroke="#e8a81a" stroke-width="1.5"/><g stroke="#f4d47a" stroke-width="1.7" stroke-linecap="round"><line x1="22" y1="2" x2="22" y2="10"/><line x1="22" y1="34" x2="22" y2="42"/><line x1="2" y1="22" x2="10" y2="22"/><line x1="34" y1="22" x2="42" y2="22"/><line x1="9" y1="9" x2="14.6" y2="14.6"/><line x1="29.4" y1="9" x2="35.4" y2="14.6"/><line x1="9" y1="35" x2="14.6" y2="29.4"/><line x1="35.4" y1="35" x2="29.8" y2="29.4"/></g></svg>';
+}
+
+function aimpCover() {
+  const el = document.getElementById("aimpCover");
+  if (el) el.innerHTML = aimpIconSvg((musicCur && Number(musicCur.code)) || 0, true);
+}
+
+function aimpFmtLine(t) {
+  const br = t && Number(t.bitrate) ? Math.round(Number(t.bitrate)) : 0;
+  const sr = t && t.sampleRate ? Math.round(Number(t.sampleRate) / 1000) : 44;
+  if (br > 0) return "MP3 " + sr + " кГц " + br + " кбит/с Stereo";
+  return "MP3 44 кГц ~192 кбит/с Stereo";
+}
+
+function aimpPaint() {
+  const t = musicCur || (musicLastTrack ? musicLastTrack : null);
+  const cover = document.getElementById("aimpCover");
+  if (cover) cover.innerHTML = aimpIconSvg((t && Number(t.code)) || 0, true);
+  const title = document.getElementById("aimpTitle");
+  if (title) title.textContent = t && t.title ? String(t.title) : "трек не выбран";
+  const artist = document.getElementById("aimpArtist");
+  if (artist) artist.textContent = t && t.artist ? String(t.artist) : t && t.source === "local" ? "моя папка" : "";
+  const fmt = document.getElementById("aimpFmt");
+  if (fmt) fmt.textContent = t ? aimpFmtLine(t) : "MP3 44 кГц ~192 кбит/с Stereo";
+  const st = document.getElementById("aimpStatus");
+  if (st) st.textContent = musicPlaying ? "играет" : musicCur ? "пауза" : "стоп";
+  const sh = document.getElementById("aimpShuffle");
+  if (sh) sh.classList.toggle("on", !!musicShuffle);
+  const rp = document.getElementById("aimpRepeat");
+  if (rp) { rp.textContent = musicRepeat === 1 ? "повтор: все" : musicRepeat === 2 ? "повтор: один" : "повтор: выкл"; rp.classList.toggle("on", musicRepeat > 0); }
+  const play = document.getElementById("aimpPlay");
+  if (play) { play.textContent = musicPlaying ? "⏸" : "▶"; play.classList.toggle("on", !!musicPlaying); }
+  try { aimpAutoScroll(); } catch (e) {}
+}
+
+function aimpAutoScroll() {
+  const list = document.getElementById("musicLocalList");
+  if (!list) return;
+  const on = list.querySelector("button.on");
+  if (on) on.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function aimpWavePaint() {
+  const el = document.getElementById("aimpWave");
+  if (!el) return;
+  const dur = Number.isFinite(musicAudio.duration) && musicAudio.duration > 0 ? musicAudio.duration : 0;
+  const cur = Math.max(0, Number(musicAudio.currentTime) || 0);
+  const pct = dur ? Math.min(100, Math.round((cur / dur) * 100)) : 0;
+  const name = (musicCur && (musicCur.title || musicCur.file || "")) || "трек";
+  const bars = aimpWaveBars(name, 36);
+  let svg = '<svg width="100%" height="34" viewBox="0 0 360 34" preserveAspectRatio="none" aria-hidden="true">';
+  const waveEl = document.getElementById("aimpWave") || document.getElementById("musicPanel");
+  const cs = waveEl ? getComputedStyle(waveEl) : getComputedStyle(document.body);
+  const accent = cs.getPropertyValue("--pl-accent").trim() || "#2ecc40";
+  const dim = cs.getPropertyValue("--pl-wave-dim").trim() || "#1c2936";
+  for (let i = 0; i < bars.length; i++) {
+    const h = bars[i];
+    const x = Math.round((i / bars.length) * 332) + 14;
+    const y = 34 - h;
+    const fill = i / bars.length * 100 <= pct ? accent : dim;
+    svg += '<rect x="' + x + '" y="' + y + '" width="3" height="' + h + '" rx="1" fill="' + fill + '"/>';
+  }
+  svg += "</svg>";
+  el.innerHTML = svg;
+  const tl = document.getElementById("aimpTimeL");
+  if (tl) tl.textContent = aimpFmtSec(cur);
+  const tr = document.getElementById("aimpTimeR");
+  if (tr) tr.textContent = dur && cur < dur ? "осталось " + aimpFmtSec(dur - cur) : "0:00";
+}
+
+function aimpToggleShuffle() {
+  musicShuffle = !musicShuffle;
+  try { window.bait.settingsSet({ musicShuffle: musicShuffle }); } catch (e) {}
+  aimpPaint();
+}
+
+function aimpRepeatNext(mode) {
+  const m = Number(mode) >= 0 && Number(mode) <= 2 ? Number(mode) : 0;
+  const next = m >= 2 ? 0 : (m + 1);
+  return { mode: next, label: next === 1 ? "повтор: все" : next === 2 ? "повтор: один" : "повтор: выкл" };
+}
+
+function aimpCycleRepeat() {
+  const r = aimpRepeatNext(musicRepeat);
+  musicRepeat = r.mode;
+  try { window.bait.settingsSet({ musicRepeat: musicRepeat }); } catch (e) {}
+  aimpPaint();
+  plPaint();
+}
+
+function aimpSeekPct(pct) {
+  const dur = Number(musicAudio.duration);
+  if (!Number.isFinite(dur) || dur <= 0) return;
+  musicAudio.currentTime = (Math.max(0, Math.min(100, Number(pct))) / 100) * dur;
+}
+
+function aimpSkinLoadUser() {
+  if (!window.bait || !window.bait.musicSkinPick) return;
+  window.bait.musicSkinPick().then((r) => {
+    if (!r || !r.ok) { if (r && r.error) aimpToastMsg(r.error, 2800); return; }
+    const css = String(r.css || "");
+    if (!/--pl-/.test(css)) { aimpToastMsg("в файле нет переменных --pl-*", 2800); return; }
+    css = String(css).replace(/\.music-player-skin/g, "#musicPanel");
+    let users = JSON.parse(localStorage.getItem("bait.musicSkins") || "[]").filter((x) => x && x.name && x.css && /--pl-/.test(x.css));
+    const name = String(r.name || "скин").replace(/\.css$/i, "");
+    if (!users.some((u) => u.name === name)) { users.push({ name: name, css: css }); localStorage.setItem("bait.musicSkins", JSON.stringify(users.slice(-20))); }
+    AIMP_SKINS["user:" + name] = { name: name, css: css };
+  const mpEl = document.getElementById("musicPanel");
+  if (mpEl) mpEl.classList.add("music-player-skin");
+    aimpSkinList();
+    aimpSkinApply("user:" + name);
+    aimpToastMsg("скин применён: " + name, 2400);
+  }).catch(() => {});
+}
+
+function aimpSkinDelete() {
+  const sel = document.getElementById("aimpSkinSel");
+  if (!sel) return;
+  const key = sel.value;
+  if (!key || key.indexOf("user:") !== 0) { aimpToastMsg("встроенный скин не удаляется", 2200); return; }
+  delete AIMP_SKINS[key];
+  const users = JSON.parse(localStorage.getItem("bait.musicSkins") || "[]").filter((x) => x && "user:" + x.name !== key);
+  localStorage.setItem("bait.musicSkins", JSON.stringify(users));
+  sel.remove(sel.selectedIndex);
+  aimpSkinApply("aimpGreen");
+  aimpToastMsg("скин удалён", 2000);
+}
+
+function aimpToastMsg(m, ms) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = m;
+  el.classList.add("on");
+  setTimeout(() => el.classList.remove("on"), ms || 2000);
+}
+
+function aimpInit() {
+  aimpSkinList();
+  try {
+    const raw = localStorage.getItem("bait.musicSkins") || "[]";
+    const u = JSON.parse(raw);
+    if (Array.isArray(u)) for (const x of u) if (x && x.name && x.css && /--pl-/.test(x.css)) AIMP_SKINS["user:" + String(x.name)] = { name: String(x.name), css: String(x.css) };
+  } catch (e) {}
+  const skinFinish = (sk) => {
+    aimpSkinList();
+    aimpSkinApply(sk || "aimpGreen", false);
+    const ssel = document.getElementById("aimpSkinSel");
+    if (ssel && AIMP_SKINS[aimpSkin]) ssel.value = aimpSkin;
+  };
+  try {
+    window.bait.settingsGet().then((s) => {
+      if (s && s.musicSkin && (AIMP_SKINS[s.musicSkin] || String(s.musicSkin).indexOf("user:") === 0)) skinFinish(s.musicSkin);
+      else skinFinish("aimpGreen");
+    }).catch(() => skinFinish("aimpGreen"));
+  } catch (e) { skinFinish("aimpGreen"); }
+  const sel = document.getElementById("aimpSkinSel");
+  if (sel) sel.onchange = () => aimpSkinApply(sel.value);
+  const pick = document.getElementById("aimpSkinPick");
+  if (pick) pick.onclick = aimpSkinLoadUser;
+  const del = document.getElementById("aimpSkinDel");
+  if (del) del.onclick = aimpSkinDelete;
+  const v = document.getElementById("aimpVol");
+  if (v) { v.value = String(Math.round(musicVolume * 100)); v.oninput = () => musicSetVolume(Number(v.value) / 100, true); v.onchange = () => musicSetVolume(Number(v.value) / 100, true); }
+  const vv = document.getElementById("aimpVolVal");
+  if (vv) vv.textContent = String(Math.round(musicVolume * 100));
+  const sh = document.getElementById("aimpShuffle");
+  if (sh) sh.onclick = aimpToggleShuffle;
+  const rp = document.getElementById("aimpRepeat");
+  if (rp) rp.onclick = aimpCycleRepeat;
+  const play = document.getElementById("aimpPlay");
+  if (play) play.onclick = musicTogglePlay;
+  const prev = document.getElementById("aimpPrev");
+  if (prev) prev.onclick = () => musicStep(-1);
+  const nxt = document.getElementById("aimpNext");
+  if (nxt) nxt.onclick = () => musicStep(1);
+  const stop = document.getElementById("aimpStop");
+  if (stop) stop.onclick = musicStopNow;
+  const wave = document.getElementById("aimpWave");
+  if (wave) wave.onclick = (ev) => {
+    const r = wave.getBoundingClientRect();
+    const pct = ((ev.clientX - r.left) / Math.max(1, r.width)) * 100;
+    aimpSeekPct(pct);
+  };
+  if (window.bait && window.bait.onChat) {
+    window.bait.onChat((ev) => {
+      if (!ev || ev.type !== "music") return;
+      try { aimpWavePaint(); } catch (e) {}
+      try { aimpPaint(); } catch (e) {}
+    });
+  }
+  aimpPaint();
+}
+
 async function musicLoadState() {
   try {
     const s = await window.bait.settingsGet();
@@ -3093,6 +3362,10 @@ async function musicLoadState() {
       musicSource = s.musicSource === "local" ? "local" : "free";
       const v = Number(s.musicVolume);
       musicSetVolume(Number.isFinite(v) ? v : 0.8, false);
+  const shv = s && s.musicShuffle;
+  if (typeof shv === "boolean") musicShuffle = shv;
+  const rpv = s && s.musicRepeat;
+  if (Number.isFinite(Number(rpv))) musicRepeat = Math.max(0, Math.min(2, Number(rpv)));
       playlists = Array.isArray(s.playlists)
         ? s.playlists
             .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && Array.isArray(p.tracks))
@@ -3199,7 +3472,7 @@ function musicOnEvent(ev) {
 }
 
 musicAudio.addEventListener("ended", () => {
-  if (musicRepeat && musicCur) {
+  if (musicRepeat === 2 && musicCur) {
     try {
       musicAudio.currentTime = 0;
       const p = musicAudio.play();
@@ -3207,7 +3480,8 @@ musicAudio.addEventListener("ended", () => {
     } catch (e) {}
     return;
   }
-  musicStep(1);
+  if (musicRepeat === 1) musicStep(1);
+  else { musicPlaying = false; try { aimpPaint(); } catch (e) {} musicPaint(); }
 });
 musicAudio.addEventListener("error", () => {
   if (!musicCur) return;
@@ -3672,11 +3946,16 @@ if (plSelect) {
 
   plShuffleBtn.onclick = () => {
     musicShuffle = !musicShuffle;
+    try { window.bait.settingsSet({ musicShuffle: musicShuffle }); } catch (e) {}
+    aimpPaint();
     plPaint();
   };
 
   plRepeatBtn.onclick = () => {
-    musicRepeat = !musicRepeat;
+    const r = aimpRepeatNext(musicRepeat);
+    musicRepeat = r.mode;
+    try { window.bait.settingsSet({ musicRepeat: musicRepeat }); } catch (e) {}
+    aimpPaint();
     plPaint();
   };
 }

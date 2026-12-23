@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("bait", {
   attachSave: (p) => ipcRenderer.invoke("bait:attach-save", p),
   attachOpen: (p) => ipcRenderer.invoke("bait:attach-open", p),
   newChat: () => ipcRenderer.invoke("bait:new-chat"),
+  musicSkinPick: () => ipcRenderer.invoke("bait:music-skin-pick"),
   sessionsList: () => ipcRenderer.invoke("bait:sessions-list"),
   sessionsSearch: (q) => ipcRenderer.invoke("bait:sessions-search", q),
   sessionExport: (id) => ipcRenderer.invoke("bait:session-export", id),

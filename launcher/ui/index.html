@@ -700,6 +700,33 @@
   .msg .wcard .wday .wp { font-size: 10px; color: #7fc9e8; background: rgba(96,180,232,0.13); border-radius: 7px; padding: 1px 5px; margin: 1px 0; }
   .msg .wcard .wday .wdm { font-size: 9.5px; color: var(--faint, #8494a6); }
   .msg .wcard .wday svg { width: 20px; height: 20px; opacity: 0.95; }
+#musicPanel { width: 560px; max-width: 98vw; max-height: 78vh; overflow-y: auto; }
+#musicPanel #musicSeekRow, #musicPanel #musicControls, #musicPanel #musicVolRow { display: none; }
+.music-aimp { display: flex; flex-direction: column; gap: 9px; padding: 10px 12px; background: var(--pl-bg, #141c26); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 14px; }
+#aimpNow { display: flex; align-items: center; gap: 12px; }
+#aimpCover svg { display: block; width: 46px; height: 46px; border-radius: 8px; background: var(--pl-cover, #223044); padding: 3px; }
+#aimpNowText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#aimpTitle { font-size: 15px; font-weight: 600; color: var(--pl-text, #e8eef4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aimpArtist { font-size: 12.5px; color: var(--pl-muted, #9db0c2); }
+#aimpFmt { font-size: 11.5px; color: var(--pl-muted, #9db0c2); }
+#aimpStatus { font-size: 11px; color: var(--pl-accent, #2ecc40); font-weight: 600; }
+#aimpWaveRow { display: flex; align-items: center; gap: 8px; }
+#aimpTimeL, #aimpTimeR { font-size: 11px; color: var(--pl-muted, #9db0c2); min-width: 36px; font-variant-numeric: tabular-nums; }
+#aimpWave { flex: 1; height: 34px; cursor: pointer; }
+#aimpWave svg { display: block; width: 100%; height: 34px; }
+#aimpControls { display: flex; align-items: center; gap: 7px; }
+#aimpControls .aimp-ctrl { flex: 0 0 auto; min-width: 30px; padding: 5px 9px; border-radius: 9px; background: var(--pl-panel, #1b2633); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-text, #e8eef4); font-size: 13px; cursor: pointer; }
+#aimpControls .aimp-ctrl:hover { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); }
+#aimpControls .aimp-ctrl.on { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); background: rgba(46,204,64,0.12); }
+#aimpControls .aimp-big { border-radius: 50%; width: 44px; height: 44px; font-size: 17px; }
+#aimpVolRow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--pl-text, #e8eef4); }
+#aimpVolRow input[type="range"] { flex: 1; }
+#aimpVolVal { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; color: var(--pl-muted, #9db0c2); }
+#aimpSkinRow { display: flex; align-items: center; gap: 7px; }
+#aimpSkinRow select { background: var(--pl-panel, #1b2633); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 8px; color: var(--pl-text, #e8eef4); padding: 5px 8px; font-size: 12px; }
+#aimpSkinRow button { padding: 5px 9px; border-radius: 8px; background: var(--pl-panel, #1b2633); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-text, #e8eef4); font-size: 12px; cursor: pointer; }
+#aimpSkinRow button:hover { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); }
+#musicPanel .wrow-current { background: var(--pl-row-current, #203523) !important; }
 </style>
 </head>
 <body data-theme="night">
@@ -817,7 +844,41 @@
     </div>
   </div>
 
-  <div id="musicPanel">
+  <div id="musicPanel" class="music-player-skin">
+  <div class="music-aimp">
+    <div id="aimpNow">
+      <div id="aimpCover"></div>
+      <div id="aimpNowText">
+        <div id="aimpTitle">трек не выбран</div>
+        <div id="aimpArtist"></div>
+        <div id="aimpFmt">MP3 44 кГц ~192 кбит/с Stereo</div>
+        <div id="aimpStatus">стоп</div>
+      </div>
+    </div>
+    <div id="aimpWaveRow">
+      <div id="aimpTimeL">0:00</div>
+      <div id="aimpWave" title="перемотка"></div>
+      <div id="aimpTimeR">0:00</div>
+    </div>
+    <div id="aimpControls">
+      <button id="aimpShuffle" type="button" class="aimp-ctrl" title="перемешать">перемешать</button>
+      <button id="aimpPrev" type="button" class="aimp-ctrl" title="предыдущий трек">⏮</button>
+      <button id="aimpPlay" type="button" class="aimp-ctrl aimp-big" title="играть / пауза">▶</button>
+      <button id="aimpStop" type="button" class="aimp-ctrl" title="стоп">■</button>
+      <button id="aimpNext" type="button" class="aimp-ctrl" title="следующий трек">⏭</button>
+      <button id="aimpRepeat" type="button" class="aimp-ctrl" title="повтор: выкл / весь список / один">повтор: выкл</button>
+    </div>
+    <div id="aimpVolRow">
+      <span>громкость</span>
+      <input type="range" id="aimpVol" min="0" max="100" step="1" value="80" />
+      <span id="aimpVolVal">80</span>
+    </div>
+    <div id="aimpSkinRow">
+      <select id="aimpSkinSel" title="скин плеера"></select>
+      <button id="aimpSkinPick" type="button" title="выбрать файл скина .css">Загрузить скин...</button>
+      <button id="aimpSkinDel" type="button" title="удалить свой скин">Удалить скин</button>
+    </div>
+  </div>
     <h3>Музыка</h3>
     <div id="musicTabs">
       <button id="musicTabFree" type="button" class="on">Свободная музыка</button>
