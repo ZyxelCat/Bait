@@ -1470,6 +1470,20 @@ ipcMain.handle("bait:music-search", async (_e, source, query) => {
 });
 
 ipcMain.handle("bait:music-save", (_e, track) => musicSave(track));
+ipcMain.handle("bait:music-skin-pick", async (_e) => {
+  if (!win) return { ok: false, error: "нет окна" };
+  let r;
+  try {
+    r = await dialog.showOpenDialog(win, { title: "Загрузить скин (.css)", properties: ["openFile"], filters: [{ name: "CSS", extensions: ["css"] }] });
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok: false, error: "отменено" };
+  const p = r.filePaths[0];
+  let css;
+  try { css = fs.readFileSync(p, "utf8"); } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  if (!css || !/--pl-/.test(css)) return { ok: false, error: "в файле нет переменных --pl-*" };
+  return { ok: true, name: String(p.split("/").pop() || "skin.css"), css };
+});
+
 
 // подсказки, если название перепутано: ищем по частям запроса и берём похожие
 async function musicSuggestions(src, query) {
