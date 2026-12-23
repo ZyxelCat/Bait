@@ -2781,7 +2781,6 @@ function musicBindSeek(el) {
 }
 musicBindSeek(musicSeekEl);
 musicBindSeek(miniSeekEl);
-aimpInit();
 
 function musicTabPaint() {
   const local = musicSource === "local";
@@ -2971,7 +2970,7 @@ let localAll = [];
 let playlists = [];
 let plActive = "";
 let musicShuffle = false;
-let musicRepeat = false;
+let musicRepeat = 0;
 
 function plIdNew() {
   return "pl" + Date.now().toString(36) + Math.floor(Math.random() * 100);
@@ -4078,5 +4077,8 @@ document.addEventListener("mousedown", (e) => {
   if (foodPanel.contains(e.target) || cuisineBtnEl.contains(e.target)) return;
   foodPanel.classList.remove("on");
 });
+
+// AIMP-плеер инициализируем в самом конце: к этому моменту объявлены все let/const (musicShuffle, AIMP_SKINS и т.д.)
+try { aimpInit(); } catch (e) { console.error("aimpInit", e); }
 
 
