@@ -161,7 +161,7 @@ function buildWeatherCardHtml(wo) {
   if (!wo || !wo.city) return "";
   const cur = wo.current || {};
   const icon = wIconByCode(cur.code, true);
-  const t = cur.temp == null ? "— : " : Math.round(Number(cur.temp)) + "\u00b0";
+  const t = cur.temp == null ? "- : " : Math.round(Number(cur.temp)) + "\u00b0";
   const lines = [];
   lines.push('<div class="wcard">');
   lines.push('<div class="wtop"><div class="wicon">' + icon + '</div><div class="wtemp">' + esc(String(t)) + '</div><div class="wcity"><div class="wname">' + esc(wo.city) + "</div>" + (cur.desc ? '<div class="wdesc">' + esc(String(cur.desc)) + "</div>" : "") + "</div></div>");
@@ -457,7 +457,7 @@ function addTool(name, args) {
   el.appendChild(b);
   const res = document.createElement("span");
   res.className = "res";
-  res.textContent = " — вызываю…";
+  res.textContent = " - вызываю…";
   el.appendChild(res);
   chatEl.appendChild(el);
   chatEl.scrollTop = chatEl.scrollHeight;
@@ -472,7 +472,7 @@ function setLastToolResult(text) {
   const lines = String(text == null ? "" : text).split("\n").filter((l) => l.trim());
   const short = lines.slice(0, 3).join(" ") + (lines.length > 3 ? " …" : "");
   // ссылки [заголовок](адрес) показываем как кликабельные, а не как длинный текст
-  last.innerHTML = " — " + inlineMd(short);
+  last.innerHTML = " - " + inlineMd(short);
 }
 
 // ссылки из последнего результата инструмента: чтобы заголовки в ответе
@@ -647,7 +647,7 @@ window.bait.onChat((ev) => {
     return;
   }
   if (ev.type === "error") {
-    // движок ещё грузится: сообщение не ушло — возвращаем текст в поле ввода
+    // движок ещё грузится: сообщение не ушло - возвращаем текст в поле ввода
     if (ev.code === "not-ready" && lastSentText) {
       if (!inputEl.value.trim()) setInputText(lastSentText);
       lastSentText = "";
@@ -659,7 +659,7 @@ window.bait.onChat((ev) => {
     return;
   }
   if (ev.type === "final") {
-    // ответ пришёл только готовым текстом (без потока) — создаём новое сообщение,
+    // ответ пришёл только готовым текстом (без потока) - создаём новое сообщение,
     // иначе он затрёт предыдущий ответ
     if (!botEl) {
       botEl = addMsg("bot", "");
@@ -733,7 +733,7 @@ window.bait.onChat((ev) => {
   }
 });
 
-// ссылки в ответах — в обычный браузер
+// ссылки в ответах - в обычный браузер
 chatEl.addEventListener("click", (e) => {
   const dish = e.target && e.target.closest ? e.target.closest("a[data-recipe]") : null;
   if (dish) {
@@ -759,7 +759,7 @@ stopBtn.onclick = () => {
   window.bait.stop();
   window.bait.voiceStop();
   if (micBusy) window.bait.voiceCancel();
-  // прервали ответ — сразу возвращаем радио на прежнюю громкость,
+  // прервали ответ - сразу возвращаем радио на прежнюю громкость,
   // не ждём speak_end от уже убитой озвучки
   radioDuck("busy", false);
   radioDuck("tts", false);
@@ -891,7 +891,7 @@ function renderTabs() {
     b.onclick = () => switchTab(t.id);
     tabsEl.appendChild(b);
   }
-  // «+» справа от открытой беседы; если бесед нет — крупный жирный «+» по центру
+  // «+» справа от открытой беседы; если бесед нет - крупный жирный «+» по центру
   const add = document.createElement("div");
   add.id = "newTab";
   add.className = "tab-add" + (tabs.length ? "" : " big");
@@ -925,7 +925,7 @@ async function refreshTabTitle(id) {
 async function switchTab(id) {
   if (id === activeTab) return;
   if (busy) {
-    addMsg("bot", "Подожди, я ещё отвечаю — потом переключись на другую вкладку.");
+    addMsg("bot", "Подожди, я ещё отвечаю - потом переключись на другую вкладку.");
     return;
   }
   const r = await window.bait.sessionOpen(id);
@@ -1115,13 +1115,13 @@ async function startVoiceInput() {
     return;
   }
   if (busy) {
-    addMsg("bot", "Подожди, я ещё отвечаю — потом нажми «Голос».");
+    addMsg("bot", "Подожди, я ещё отвечаю - потом нажми «Голос».");
     return;
   }
   micBusy = true;
   micBtn.classList.add("rec");
   micBtn.textContent = "Слушаю…";
-  // пока идёт запись — радио и музыка уходят в 3%, иначе Байт слышит песню, а не пользователя
+  // пока идёт запись - радио и музыка уходят в 3%, иначе Байт слышит песню, а не пользователя
   radioDuck("mic", true);
   try {
     const r = await window.bait.voiceListen();
@@ -1137,7 +1137,7 @@ async function startVoiceInput() {
     micBtn.textContent = "Голос";
     if (engineReady) stateEl.textContent = "готов";
     // небольшая задержка: распознанный текст уходит в ответ, и приглушение
-    // подхватывает уже состояние «busy» — провала громкости между ними нет
+    // подхватывает уже состояние «busy» - провала громкости между ними нет
     setTimeout(() => radioDuck("mic", false), 400);
   }
 }
@@ -1192,7 +1192,7 @@ let voicesLoaded = false;
 function syncVoiceNote() {
   const isSilero = String(voiceSel.value || "").startsWith("silero:");
   voiceNote.textContent = isSilero
-    ? "Нейроголос: ползунок скорости тоже работает — темп меняется лёгким сдвигом."
+    ? "Нейроголос: ползунок скорости тоже работает - темп меняется лёгким сдвигом."
     : "Так Байт читает ответы вслух.";
 }
 
@@ -1286,7 +1286,7 @@ let voiceOn = false;
 
 function paintTts() {
   ttsBtn.classList.toggle("on", voiceOn);
-  ttsBtn.title = voiceOn ? "озвучка включена — нажми, чтобы выключить" : "читать ответы вслух";
+  ttsBtn.title = voiceOn ? "озвучка включена - нажми, чтобы выключить" : "читать ответы вслух";
 }
 
 window.bait.settingsGet().then((s) => {
@@ -1314,7 +1314,7 @@ const updateDlBtn = document.getElementById("updateDownload");
 let updateUrl = "";
 
 window.bait.updateVersion().then((v) => {
-  appVerEl.textContent = v || "—";
+  appVerEl.textContent = v || "-";
 });
 
 function paintUpdate(r) {
@@ -1333,7 +1333,7 @@ function paintUpdate(r) {
   if (r.available && r.url) {
     updateNote.className = "note ok";
     updateNote.textContent =
-      "есть версия " + r.latest + " (сейчас " + r.current + ")" + (r.notes ? " — " + r.notes : "");
+      "есть версия " + r.latest + " (сейчас " + r.current + ")" + (r.notes ? " - " + r.notes : "");
     updateUrl = r.url;
     updateDlBtn.style.display = "inline-block";
   } else if (r.available) {
@@ -1352,7 +1352,7 @@ updateCheckBtn.onclick = async () => {
   const r = await window.bait.updatesCheck();
   const hasUpd = (r && r.app && r.app.available) || (r && r.components && r.components.length);
   if (hasUpd) {
-    updateNote.textContent = "есть обновления — смотри окно";
+    updateNote.textContent = "есть обновления - смотри окно";
     showUpdates(r);
     return;
   }
@@ -1398,7 +1398,7 @@ function mbText(n) {
   return n ? Math.round(n / 1048576) + " МБ" : "";
 }
 
-// описание обновления: строки «# Заголовок» — подзаголовки, «- пункт» — список
+// описание обновления: строки «# Заголовок» - подзаголовки, «- пункт» - список
 function renderUpdNotes(text) {
   const lines = String(text || "").replace(/\r/g, "").split("\n");
   const out = [];
@@ -1560,7 +1560,7 @@ function applyBtnOrder(order) {
   if (!Array.isArray(order) || !order.length) return;
   const header = document.querySelector("header");
   const byId = new Map(headerButtons().map((b) => [b.id, b]));
-  // в старых настройках новых кнопок нет — ставим их первыми, а не в конец
+  // в старых настройках новых кнопок нет - ставим их первыми, а не в конец
   let full = order.slice();
   if (!full.includes("radioBtn")) full = ["radioBtn", ...full];
   if (!full.includes("musicBtn")) full = ["musicBtn", ...full];
@@ -1607,7 +1607,7 @@ for (const b of headerButtons()) {
     const header = document.querySelector("header");
     const moved = document.getElementById(src);
     if (!moved) return;
-    // если тащим вправо — ставим после цели, влево — перед целью
+    // если тащим вправо - ставим после цели, влево - перед целью
     const srcOrder = headerButtons().map((x) => x.id);
     const from = srcOrder.indexOf(src);
     const to = srcOrder.indexOf(b.id);
@@ -1617,7 +1617,7 @@ for (const b of headerButtons()) {
   });
 }
 
-// сброс мимо кнопок (левее первой или правее последней) — тоже перенос
+// сброс мимо кнопок (левее первой или правее последней) - тоже перенос
 function insertByPoint(x) {
   const header = document.querySelector("header");
   const moved = document.getElementById(dragId);
@@ -1950,7 +1950,7 @@ function mediaClearHls(el) {
   el._hls = null;
 }
 
-// ставит адрес в <audio>: обычный mp3/aac — как раньше, m3u8 — через hls.js
+// ставит адрес в <audio>: обычный mp3/aac - как раньше, m3u8 - через hls.js
 function mediaSetSrc(el, url) {
   mediaClearHls(el);
   const isHls = /\.m3u8(\?|#|$)/i.test(String(url || ""));
@@ -2178,7 +2178,7 @@ async function radioCustomAdd() {
   if (!url) return;
   const name = String(radioCustomNameEl.value || "").trim().slice(0, 60) || "Своё радио";
   const genre = radioCustomGenreEl.value || "поп";
-  // сначала убеждаемся, что поток живой — иначе не сохраняем
+  // сначала убеждаемся, что поток живой - иначе не сохраняем
   if (radioCustomOkBtn) radioCustomOkBtn.disabled = true;
   radioTip("Проверяю поток…", 6000);
   let chk = null;
@@ -2246,7 +2246,7 @@ function paintRadio() {
 }
 
 // ---------- приглушение эфира на время ответа и речи Байта ----------
-// Раньше радио играло в полную силу одновременно с голосом Байта — два звука
+// Раньше радио играло в полную силу одновременно с голосом Байта - два звука
 // накладывались, и не было слышно ни того, ни другого. Теперь на время, пока
 // Байт думает над ответом и пока говорит, эфир уходит почти в ноль, а после
 // возвращается ровно на тот уровень громкости, который был у пользователя.
@@ -2262,12 +2262,12 @@ function radioIsDucked() {
 
 function radioApplyVolume() {
   // ползунок и сохранённая громкость всегда показывают «настоящий» уровень
-  // пользователя, а сам поток приглушаем отдельно — поэтому возврат точный
+  // пользователя, а сам поток приглушаем отдельно - поэтому возврат точный
   radioAudio.volume = radioIsDucked() ? Math.min(radioVolume, RADIO_DUCK_VOLUME) : radioVolume;
   const pct = Math.round(radioVolume * 100);
   radioVolEl.value = String(pct);
   radioVolValEl.textContent = String(pct);
-  // музыка приглушается вместе с радио: Байт говорит — песня не перебивает
+  // музыка приглушается вместе с радио: Байт говорит - песня не перебивает
   try {
     if (typeof musicApplyVolume === "function") musicApplyVolume();
   } catch {}
@@ -2300,7 +2300,7 @@ function radioSetVolume(v, save) {
 
 function radioPlayStation(st, save) {
   if (!st || !st.url) return;
-  // переключили станцию — старую запись закрываем и сохраняем
+  // переключили станцию - старую запись закрываем и сохраняем
   if (radioRecActive && (!radioCur || radioCur.id !== st.id)) radioToggleRec();
   // одновременно радио и музыка не играют: включаем то, что выбрали
   if (musicPlaying) musicStopNow();
@@ -2315,7 +2315,7 @@ function radioPlayStation(st, save) {
     } else if (mode === "hls") {
       radioAudio.play().catch(() => {});
     } else {
-      // нет hls.js или ошибка — честно показываем, что станция не играет
+      // нет hls.js или ошибка - честно показываем, что станция не играет
       radioPlaying = false;
       paintRadio();
     }
@@ -2477,10 +2477,10 @@ radioVolEl.onchange = () => window.bait.settingsSet({ radioVolume: radioVolume }
 document.getElementById("radioVolDown").onclick = () => radioSetVolume(radioVolume - 0.1, true);
 document.getElementById("radioVolUp").onclick = () => radioSetVolume(radioVolume + 0.1, true);
 
-// колесико мыши на полосе громкости: вверх — громче, вниз — тише (как в Windows 11)
+// колесико мыши на полосе громкости: вверх - громче, вниз - тише (как в Windows 11)
 function bindVolumeWheel(el, getter, setter) {
   if (!el) return;
-  el.title = "громкость: крути колесико мыши (вверх — громче, вниз — тише)";
+  el.title = "громкость: крути колесико мыши (вверх - громче, вниз - тише)";
   el.addEventListener("wheel", (e) => {
     e.preventDefault();
     const dir = e.deltaY < 0 ? 1 : -1;
@@ -2570,7 +2570,7 @@ musicAudio.preload = "none";
 let musicVolume = 0.8;
 let musicSource = "free";
 let musicCur = null;
-let musicLastTrack = null; // последний игравший трек (settings.musicLast) — выделяем в списке после перезапуска
+let musicLastTrack = null; // последний игравший трек (settings.musicLast) - выделяем в списке после перезапуска
 let musicQueue = [];
 let musicIdx = -1;
 let musicPlaying = false;
@@ -2586,7 +2586,7 @@ const musicToast = typeof radioRecToast === "function" ? radioRecToast : (m, ms)
 };
 
 // сообщаем главному процессу, что звучит: от этого зависит, кому адресованы
-// команды «стоп», «дальше», «тише» — радио или музыке
+// команды «стоп», «дальше», «тише» - радио или музыке
 let lastMedia = "";
 function mediaActiveSync(forceKind) {
   if (forceKind === "music" || forceKind === "radio") lastMedia = forceKind;
@@ -2644,7 +2644,7 @@ function musicTrackLabel(t) {
   return artist ? artist + " - " + title : title;
 }
 
-// «3:45» — длительность трека для списка
+// «3:45» - длительность трека для списка
 function musicDurText(t) {
   const d = Number(t && t.duration) || 0;
   return d > 0 ? musicFmt(d) : "";
@@ -2792,7 +2792,7 @@ function musicSetSource(src) {
   musicSource = src === "local" ? "local" : "free";
   musicTabPaint();
   window.bait.settingsSet({ musicSource: musicSource });
-  // переключились на свою папку — подтягиваем песни, если список ещё пуст
+  // переключились на свою папку - подтягиваем песни, если список ещё пуст
   if (musicSource === "local" && !localAll.length) musicFindLocal(true);
 }
 
@@ -2918,7 +2918,7 @@ async function musicFindFree() {
     return;
   }
   musicNoteEl.textContent = r.fallback
-    ? "Audius недоступен из твоей сети — показан открытый архив."
+    ? "Audius недоступен из твоей сети - показан открытый архив."
     : r.source === "archive"
       ? "Источник: открытый архив."
       : "Источник: Audius.";
@@ -3071,7 +3071,7 @@ async function musicToggleRec() {
     return;
   }
   if (musicCur.source === "audius") {
-    musicToast("Треки Audius сохранять нельзя — их правила", 2800);
+    musicToast("Треки Audius сохранять нельзя - их правила", 2800);
     return;
   }
   musicRecBtn.disabled = true;
@@ -3137,7 +3137,7 @@ async function musicOpen() {
   musicCloseOthers();
   musicPanel.classList.add("on");
   if (!musicLoaded) await musicLoadState();
-  // папка уже выбрана раньше — сразу показываем песни, а не пустой список
+  // папка уже выбрана раньше - сразу показываем песни, а не пустой список
   if (musicSource === "local" && !localAll.length) musicFindLocal(true);
 }
 
@@ -3218,7 +3218,7 @@ musicAudio.addEventListener("error", () => {
 
 // ---------- эквалайзер (как в winamp/aimp) ----------
 // Звук радио и музыки пропускаем через Web Audio: 10 полос + готовые пресеты.
-// Пока эквалайзер не включён, элементы играют напрямую — ничего не меняется.
+// Пока эквалайзер не включён, элементы играют напрямую - ничего не меняется.
 const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQ_PRESETS = [
   ["Выключен", null],
@@ -3408,7 +3408,7 @@ function eqBuildBox(box) {
 
   const note = document.createElement("div");
   note.className = "eqNote";
-  note.textContent = "Действует и на радио, и на музыку. «Выключен» — звук без обработки.";
+  note.textContent = "Действует и на радио, и на музыку. «Выключен» - звук без обработки.";
 
   box.append(head, bands, note);
   sel.onchange = () => eqSetPreset(sel.value);
@@ -3536,7 +3536,7 @@ musicSearchEl.addEventListener("keydown", (e) => {
 musicLocalSearchEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter") musicFindLocal();
 });
-// стёрли поиск (крестик в поле или Backspace до конца) — возвращаем весь список папки
+// стёрли поиск (крестик в поле или Backspace до конца) - возвращаем весь список папки
 function musicLocalReset() {
   if (musicLocalSearchEl.value.trim()) return;
   if (localAll.length) {
@@ -3611,7 +3611,7 @@ if (plSelect) {
   plSelect.onchange = () => {
     plActive = plSelect.value;
     plReload();
-    // очередь идёт за плейлистом: «дальше» — следующая песня из него
+    // очередь идёт за плейлистом: «дальше» - следующая песня из него
     const list = plActiveObj() ? plTrackList() : localAll;
     musicQueue = list.slice();
     musicIdx = musicCur ? list.findIndex((t) => t.id === musicCur.id) : -1;
@@ -3776,7 +3776,7 @@ for (const [gen, label] of FOOD_CUISINES) {
   b.onclick = () => {
     foodCuisine = gen;
     for (const other of foodCuisinesEl.children) other.classList.toggle("on", other.dataset.gen === gen);
-    foodCatsHead.textContent = label + " кухня — что показать?";
+    foodCatsHead.textContent = label + " кухня - что показать?";
     foodCatsWrap.style.display = "block";
     foodPaintCats();
   };
