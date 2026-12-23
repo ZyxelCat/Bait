@@ -228,7 +228,7 @@ async function chat({ port, model, history, ctx, onEvent, maxSteps = 3, signal }
       city = toolset.weatherCityFromText(askText) || String(askText).trim();
     }
     let answer = "";
-    if (city) answer = await toolset.run("weather", { city }, ctx);
+    if (city) answer = await toolset.run("weather", { city, query: askText }, ctx);
     if (!city) {
       answer = toolset.weatherAskCity(ctx);
     } else if (/^не нашёл город/.test(answer)) {
