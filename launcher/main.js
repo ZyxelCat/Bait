@@ -445,6 +445,10 @@ function lastAnswer() {
   return "";
 }
 
+function cleanVoiceText(t) {
+  return String(t || "").replace(/@@WEATHER@@[\s\S]*?@@/g, " ").replace(/@@WEATHER@@[\s\S]*$/, " ").replace(/\s+/g, " ").trim();
+}
+
 function sendChat(e, ev) {
   if (!e.sender.isDestroyed()) e.sender.send("bait:chat-event", ev);
 }
@@ -831,7 +835,7 @@ ipcMain.on("bait:chat", async (e, text, attach) => {
       if (answer) {
         sendChat(e, { type: "speak_end" });
         voice.stopSpeak();
-        voice.speak({ ...config, ...settings }, answer, (ev) => sendChat(e, ev));
+        voice.speak({ ...config, ...settings }, cleanVoiceText(answer), (ev) => sendChat(e, ev));
       }
     }
   } catch (err) {
@@ -874,7 +878,7 @@ ipcMain.handle("bait:voice-speak", (e, text) => {
   // иначе кнопка залипает в «говорю…»
   sendChat(e, { type: "speak_end" });
   voice.stopSpeak();
-  voice.speak({ ...config, ...settings }, String(text || ""), (ev) => sendChat(e, ev));
+  voice.speak({ ...config, ...settings }, cleanVoiceText(text), (ev) => sendChat(e, ev));
   return true;
 });
 

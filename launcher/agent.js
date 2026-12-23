@@ -188,7 +188,8 @@ async function chat({ port, model, history, ctx, onEvent, maxSteps = 3, signal }
     }
     onEvent({ type: "delta", text: answer });
     onEvent({ type: "final", text: answer });
-    messages.push({ role: "assistant", content: answer });
+    const markerClean = (t) => String(t || "").replace(/@@WEATHER@@[\s\S]*?@@/g, " ").replace(/@@WEATHER@@[\s\S]*$/, " ").replace(/\s+/g, " ").trim();
+      messages.push({ role: "assistant", content: markerClean(answer) });
     return messages.filter((m) => m.role !== "system");
   }
 
