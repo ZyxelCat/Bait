@@ -551,7 +551,8 @@ async function run(args = {}, ctx) {
   const wo = weatherObject(found, data, moon, storm);
   writeState(ctx, { lastCity: { name: found.name, country: found.country, lat: found.lat, lon: found.lon, at: Date.now() }, askedAt: Date.now() });
   let answer;
-  if (days > 2) {
+  if (days > 2 || pd.label === "на завтра") {
+    const tomorrow = pd.label === "на завтра";
     const head = `**Погода в ${inCity(found.name)} ${pd.label}` + (pd.label === "на месяц" ? " (максимум 16 дней)" : "") + "**";
     const lines = [head];
     const d = (data && data.daily) || {};
@@ -561,7 +562,9 @@ async function run(args = {}, ctx) {
     const codes = d.weather_code || [];
     const psum = d.precipitation_sum || [];
     const pprobD = d.precipitation_probability_max || [];
-    for (let i = 0; i < Math.min(days, times.length); i++) {
+    const from = tomorrow ? 1 : 0;
+    const to = tomorrow ? Math.min(2, times.length) : Math.min(days, times.length);
+    for (let i = from; i < to; i++) {
       const iso = String(times[i] || "");
       const ddmm = `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
       const rel = i === 0 ? "Сегодня" : i === 1 ? "Завтра" : RU_WEEKDAYS[new Date(iso + "T00:00:00").getDay()] || "";
