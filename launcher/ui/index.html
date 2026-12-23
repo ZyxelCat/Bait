@@ -794,7 +794,8 @@
 #aimpSettings button:hover { border-color:var(--pl-accent,#2ecc40); }
 .pl-set-row { display:flex; align-items:center; gap:6px; padding:2px 0; }
 #musicPanel #musicSeekRow,#musicPanel #musicControls,#musicPanel #musicVolRow { display:none; }
-</style>
+
+.aimp-sec{display:none}.aimp-sec.on{display:block}.pl-menu{position:fixed;z-index:9999;display:none;min-width:200px;background:var(--pl-panel,#1b2633);border:1px solid var(--pl-border,#2b3a4d);border-radius:8px;padding:4px 0;box-shadow:0 8px 24px rgba(0,0,0,.45)} .pl-menu button{display:block;width:100%;text-align:left;background:transparent;border:none;color:var(--pl-text,#e8eef4);padding:5px 10px;font-size:12px;cursor:pointer} .pl-menu button:hover{background:var(--pl-row-hover,#233042)}.pl-selected{background:var(--pl-accent,#2ecc40) !important;color:var(--pl-on-accent,#0b141d)}</style>
 <link rel="stylesheet" href="player-skins.css" />
 </head>
 <body data-theme="night">
@@ -913,19 +914,19 @@
   </div>
 
   <div class="hint" id="hint">Спроси что-нибудь. Прикрепи файл - Word, Excel или PDF - и напиши, что с ним сделать.</div><div id="musicPanel" class="music-player-skin">
-  <div class="music-tabs-line" style="display:none">
+  <div class="music-tabs-line" style="display:flex;gap:8px;align-items:center">
     <button id="musicTabFree" type="button" class="aimp-ctrl">Свободные треки</button>
     <button id="musicTabLocal" type="button" class="aimp-ctrl">Моя папка</button>
   </div>
-  <div class="music-search-line" style="display:none">
+  <div id="musicFreeBox" class="music-search-line" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
     <input id="musicSearch" type="search" placeholder="поиск" />
     <button id="musicFindBtn" type="button">найти</button>
     <span id="musicNote"></span>
   </div>
-  <div class="music-dir-line" style="display:none">
+  <div class="music-dir-line" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
     <button id="musicDirBtn" type="button">папка музыки</button>
     <button id="musicRescan" type="button">пересканировать</button>
-    <span id="musicDirInfo"><div id="musicList" style="display:none"></div>></span>
+    <span id="musicDirInfo"><div id="musicList" style="display:none"></div></span>
   </div>
   <div class="aimp-top">
     <div class="aimp-now">
@@ -960,7 +961,7 @@
       <button id="musicRec" type="button" class="aimp-ctrl" title="сохранить трек">REC</button>
     </div>
   </div>
-  <div class="pl-tabs" id="plTabs"><button id="plTabNew" type="button" class="aimp-ctrl" title="новый плейлист">+</button>></div>
+  <div id="musicLocalBox"><div class="pl-tabs" id="plTabs"><button id="plTabNew" type="button" class="aimp-ctrl" title="новый плейлист">+</button></div>
   <div class="pl-playlist pl-playlist-zone" id="plPlaylistBox">
     <div id="plPlaylist"></div>
     <div class="empty-note" id="plEmpty">Перетащите сюда файлы или папки, либо нажмите +</div>
@@ -982,7 +983,7 @@
     <button id="plFileBtn" type="button" title="управление плейлистами">файл</button>
     <div class="pl-counter" id="plCounter">0 треков - 0:00</div>
   </div>
-  <div class="pl-eq" id="plEqBox"><div id="musicEq"></div></div>
+  <div class="pl-eq" id="plEqBox"><div id="musicEq"></div></div></div>
   <div id="aimpSettings">
     <div class="aimp-modal">
       <div class="aimp-mhead"><span>Настройки плеера</span><button type="button" class="aimp-mclose" id="aimpSettingsClose">&#215;</button></div>
@@ -993,7 +994,7 @@
           <li data-sec="ui">Интерфейс</li>
           <li data-sec="about">О плеере</li>
         </ul>
-        <div class="aimp-content" id="aimpSecContent"></div>
+        <div class="aimp-content" id="aimpSecContent"><div class="aimp-sec" data-sec-tag="player" id="aimpSecPlayer" style="display:none">Плеер: <label><input type="checkbox" id="plClickPlayChk"> запускать по клику</label> <label><input type="checkbox" id="plRememberLastChk"> запоминать последний трек</label> громкость <input type="range" id="setMusicVolume" min="0" max="100" step="1" value="80"></div><div class="aimp-sec" data-sec-tag="playlist" id="aimpSecPlaylist" style="display:none">Плейлист: <label><input type="checkbox" id="plNumbersChk"> номера</label> <label><input type="checkbox" id="plDurationsChk"> длительности</label> <label><input type="checkbox" id="plCounterChk"> счётчик</label> сортировка <select id="plSortBySel"><option value="default">по умолчанию</option><option value="title">по названию</option><option value="artist">по исполнителю</option><option value="duration">по длительности</option><option value="path">по пути</option></select> <select id="plSortDirSel"><option value="asc">по возрастанию</option><option value="desc">по убыванию</option></select></div><div class="aimp-sec" data-sec-tag="ui" id="aimpSecUi" style="display:none">Интерфейс: <label><input type="checkbox" id="playerEqOpenChk"> показывать эквалайзер</label> <label><input type="checkbox" id="playerListOpenChk"> показывать плейлист</label> <select id="aimpSkinSel2"></select> <button id="aimpSkinPick2" type="button" class="aimp-ctrl">загрузить скин .css</button> <div id="aimpSkinCards2"></div></div><div class="aimp-sec on" data-sec-tag="about" id="aimpSecAbout" style="display:none">О плеере: локальный плеер Байта, версия 1.0.0; форматы mp3/flac/wav/ogg/m4a.</div></div>
       </div>
       <div class="aimp-foot">
         <button type="button" id="aimpSettingsCancel">Отмена</button>
@@ -1025,3 +1026,4 @@
   </div>
   <div id="plMenu" class="pl-menu"></div>
 </div>
+<div id="compatLayer" style="display:none"><span id="aimpSetClickPlay"></span><span id="aimpSetCounter"></span><span id="aimpSetDurations"></span><span id="aimpSetEq"></span><span id="aimpSetList"></span><span id="aimpSetNumbers"></span><span id="aimpSetRemember"></span><span id="aimpSetSortBy"></span><span id="aimpSetVol"></span><span id="aimpSetVolVal"></span><span id="aimpSkinDel"></span><span id="aimpSkinPick2_x></span><span id="attach"></span><span id="attachBar"></span><span id="chat"></span><span id="ctxCopyAll"></span><span id="ctxCopySel"></span><span id="ctxCut"></span><span id="ctxPaste"></span><span id="ctxSelectAll"></span><span id="ctxSep"></span><span id="ctxmenu"></span><span id="extra"></span><span id="histClose"></span><span id="histExport"></span><span id="histList"></span><span id="histPanel"></span><span id="histSearch"></span><span id="input"></span><span id="mic"></span><span id="miniLeft"></span><span id="miniNext"></span><span id="miniNow"></span><span id="miniPlay"></span><span id="miniPlayer"></span><span id="miniPrev"></span><span id="miniRec"></span><span id="miniSeek"></span><span id="miniStop"></span><span id="miniSub"></span><span id="miniTime"></span><span id="miniVol"></span><span id="miniVolDown"></span><span id="miniVolUp"></span><span id="miniVolVal"></span><span id="musicFreeBox_x></span><span id="musicLeft"></span><span id="musicLocalBox_x></span><span id="musicLocalFind"></span><span id="musicLocalList"></span><span id="musicLocalSearch"></span><span id="musicNext"></span><span id="musicNow"></span><span id="musicPlay"></span><span id="musicPrev"></span><span id="musicSeek"></span><span id="musicSkinStyle"></span><span id="musicStop"></span><span id="musicSub"></span><span id="musicTime"></span><span id="musicVol"></span><span id="musicVolDown"></span><span id="musicVolUp"></span><span id="musicVolVal"></span><span id="pbar"></span><span id="plAdd"></span><span id="plDel"></span><span id="plDrop"></span><span id="plInfo"></span><span id="plNew"></span><span id="plRen"></span><span id="plRepeat"></span><span id="plSelect"></span><span id="plShuffle"></span><span id="pmsg"></span><span id="progress"></span><span id="pspeed"></span><span id="send"></span><span id="stop"></span><span id="toast"></span><span id="updApply"></span><span id="updLater"></span><span id="updList"></span><span id="updModal"></span><span id="updPBar"></span><span id="updPPct"></span><span id="updPText"></span><span id="updProgressWrap"></span><span id="updSub"></span><span id="updTitle"></span><span id="xbar"></span><span id="xtext"></span></div>
