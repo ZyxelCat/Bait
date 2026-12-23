@@ -1,0 +1,184 @@
+/* Скины плеера Байта (в стиле AIMP). Подключается в index.html.
+   Каждый скин задаёт полный набор переменных --pl-* для #musicPanel. */
+
+#musicPanel.skin-aimpGreen {
+  --pl-bg: #0b120c;
+  --pl-bg2: #101a11;
+  --pl-panel: #142116;
+  --pl-bar: #0e1a10;
+  --pl-accent: #2ee66b;
+  --pl-accent2: #16a34a;
+  --pl-on-accent: #04140a;
+  --pl-text: #e6f5ea;
+  --pl-muted: #8fb89d;
+  --pl-row: #16261a;
+  --pl-row-alt: #122015;
+  --pl-row-hover: #1d3324;
+  --pl-row-current: #1f4d2e;
+  --pl-wave: #2ee66b;
+  --pl-wave-dim: #17301f;
+  --pl-border: #24402c;
+  --pl-cover: #1b3322;
+  --pl-btn: #1a2e20;
+  --pl-btn-hover: #234031;
+  --pl-tab: #102014;
+  --pl-tab-active: #1d3a26;
+  --pl-input-bg: #0d1a10;
+  --pl-scroll: #2a4a35;
+}
+
+#musicPanel.skin-aimpBlue {
+  --pl-bg: #091320;
+  --pl-bg2: #0d1d33;
+  --pl-panel: #102a4c;
+  --pl-bar: #0b1e38;
+  --pl-accent: #4fa8ff;
+  --pl-accent2: #1d6fe0;
+  --pl-on-accent: #041022;
+  --pl-text: #e8f1fb;
+  --pl-muted: #90a9c7;
+  --pl-row: #12294a;
+  --pl-row-alt: #0f2240;
+  --pl-row-hover: #193861;
+  --pl-row-current: #1b4a8a;
+  --pl-wave: #4fa8ff;
+  --pl-wave-dim: #143054;
+  --pl-border: #23446e;
+  --pl-cover: #17365c;
+  --pl-btn: #15335a;
+  --pl-btn-hover: #1c4376;
+  --pl-tab: #0d213d;
+  --pl-tab-active: #173f70;
+  --pl-input-bg: #0b1a30;
+  --pl-scroll: #28558c;
+}
+
+#musicPanel.skin-aimpPurple {
+  --pl-bg: #140b20;
+  --pl-bg2: #1b1030;
+  --pl-panel: #24163f;
+  --pl-bar: #170e27;
+  --pl-accent: #b46cff;
+  --pl-accent2: #7c3aed;
+  --pl-on-accent: #ffffff;
+  --pl-text: #f0e8fb;
+  --pl-muted: #a893c4;
+  --pl-row: #2a1b46;
+  --pl-row-alt: #221539;
+  --pl-row-hover: #35245a;
+  --pl-row-current: #4a2c7a;
+  --pl-wave: #b46cff;
+  --pl-wave-dim: #2a1b46;
+  --pl-border: #3b2a5c;
+  --pl-cover: #2c1d4a;
+  --pl-btn: #2c1d4a;
+  --pl-btn-hover: #3a2760;
+  --pl-tab: #1a1030;
+  --pl-tab-active: #32205a;
+  --pl-input-bg: #1c1130;
+  --pl-scroll: #45326b;
+}
+
+#musicPanel.skin-aimpOrange {
+  --pl-bg: #1a0f07;
+  --pl-bg2: #24160b;
+  --pl-panel: #31200f;
+  --pl-bar: #1f1309;
+  --pl-accent: #ff9a2e;
+  --pl-accent2: #e06a00;
+  --pl-on-accent: #1a0f07;
+  --pl-text: #fbeede;
+  --pl-muted: #c2a387;
+  --pl-row: #3a2714;
+  --pl-row-alt: #2f1f0f;
+  --pl-row-hover: #4a321a;
+  --pl-row-current: #6b4316;
+  --pl-wave: #ff9a2e;
+  --pl-wave-dim: #3a2714;
+  --pl-border: #55391e;
+  --pl-cover: #3f2a15;
+  --pl-btn: #3f2a15;
+  --pl-btn-hover: #52361b;
+  --pl-tab: #26180b;
+  --pl-tab-active: #4a3017;
+  --pl-input-bg: #2b1c0e;
+  --pl-scroll: #654526;
+}
+
+#musicPanel.skin-aimpRed {
+  --pl-bg: #1a0a0b;
+  --pl-bg2: #261012;
+  --pl-panel: #341619;
+  --pl-bar: #210d0f;
+  --pl-accent: #ff5a5a;
+  --pl-accent2: #d02a2a;
+  --pl-on-accent: #ffffff;
+  --pl-text: #fbe9e9;
+  --pl-muted: #c99b9b;
+  --pl-row: #3d1a1d;
+  --pl-row-alt: #321416;
+  --pl-row-hover: #4f2226;
+  --pl-row-current: #70262b;
+  --pl-wave: #ff5a5a;
+  --pl-wave-dim: #3d1a1d;
+  --pl-border: #592a2e;
+  --pl-cover: #442024;
+  --pl-btn: #442024;
+  --pl-btn-hover: #572a2f;
+  --pl-tab: #281113;
+  --pl-tab-active: #4d2024;
+  --pl-input-bg: #2c1416;
+  --pl-scroll: #68292e;
+}
+
+#musicPanel.skin-graphite {
+  --pl-bg: #101216;
+  --pl-bg2: #161a20;
+  --pl-panel: #1d222b;
+  --pl-bar: #13171c;
+  --pl-accent: #9fb0c4;
+  --pl-accent2: #64748b;
+  --pl-on-accent: #0c0f13;
+  --pl-text: #e3e8ef;
+  --pl-muted: #8b97a8;
+  --pl-row: #222833;
+  --pl-row-alt: #1b2029;
+  --pl-row-hover: #2a3140;
+  --pl-row-current: #343f52;
+  --pl-wave: #9fb0c4;
+  --pl-wave-dim: #252c38;
+  --pl-border: #303847;
+  --pl-cover: #252c38;
+  --pl-btn: #262d3a;
+  --pl-btn-hover: #313a4a;
+  --pl-tab: #151a21;
+  --pl-tab-active: #2b3444;
+  --pl-input-bg: #14181e;
+  --pl-scroll: #3a4558;
+}
+
+#musicPanel.skin-light {
+  --pl-bg: #eef2f7;
+  --pl-bg2: #e4eaf1;
+  --pl-panel: #ffffff;
+  --pl-bar: #f8fafc;
+  --pl-accent: #0d9488;
+  --pl-accent2: #0f766e;
+  --pl-on-accent: #ffffff;
+  --pl-text: #17202a;
+  --pl-muted: #5c6b7a;
+  --pl-row: #f3f6fa;
+  --pl-row-alt: #eaf0f6;
+  --pl-row-hover: #dff1ee;
+  --pl-row-current: #c9ebe5;
+  --pl-wave: #0d9488;
+  --pl-wave-dim: #d7e3ea;
+  --pl-border: #cbd5e1;
+  --pl-cover: #e2e8f0;
+  --pl-btn: #e9eff5;
+  --pl-btn-hover: #dbe5ee;
+  --pl-tab: #e9eff5;
+  --pl-tab-active: #d3eee8;
+  --pl-input-bg: #ffffff;
+  --pl-scroll: #a9b8c8;
+}
