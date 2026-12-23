@@ -161,7 +161,7 @@ function buildWeatherCardHtml(wo) {
   if (!wo || !wo.city) return "";
   const cur = wo.current || {};
   const icon = wIconByCode(cur.code, true);
-  const t = cur.temp == null ? "- : " : Math.round(Number(cur.temp)) + "\u00b0";
+  const t = cur.temp == null ? "-" : Math.round(Number(cur.temp)) + "\u00b0";
   const lines = [];
   lines.push('<div class="wcard">');
   lines.push('<div class="wtop"><div class="wicon">' + icon + '</div><div class="wtemp">' + esc(String(t)) + '</div><div class="wcity"><div class="wname">' + esc(wo.city) + "</div>" + (cur.desc ? '<div class="wdesc">' + esc(String(cur.desc)) + "</div>" : "") + "</div></div>");
