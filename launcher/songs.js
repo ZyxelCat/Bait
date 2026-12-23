@@ -1,9 +1,9 @@
-// songs.js — музыка Байта: свободная музыка (Audius, Internet Archive) и своя папка.
+// songs.js - музыка Байта: свободная музыка (Audius, Internet Archive) и своя папка.
 //
 // Два источника:
-//   • «свободная музыка» — легальные открытые треки: Audius (если сеть его пускает)
+//   • «свободная музыка» - легальные открытые треки: Audius (если сеть его пускает)
 //     и Internet Archive (всегда доступен, public domain / Creative Commons);
-//   • «моя папка» — mp3/ogg/flac с компьютера пользователя. Байт их только читает:
+//   • «моя папка» - mp3/ogg/flac с компьютера пользователя. Байт их только читает:
 //     ничего не скачивает и не распространяет, поэтому ответственность за содержимое
 //     папки лежит на пользователе (как у любого обычного плеера).
 const fs = require("fs");
@@ -102,7 +102,7 @@ function similar(query, track) {
   const full = norm(track.artist + " " + track.title);
   const byTitle = dice(q, track.title);
   const byFull = dice(q, full);
-  // слова запроса, которые есть в строке — тоже неплохой признак
+  // слова запроса, которые есть в строке - тоже неплохой признак
   const words = q.split(" ").filter((w) => w.length > 2);
   const inText = words.length ? words.filter((w) => full.includes(w)).length / words.length : 0;
   return Math.max(byTitle, byFull, inText * 0.8);
@@ -173,7 +173,7 @@ async function archiveSearch(query, limit = 6) {
       const audioFiles = files.filter((f) => /\.(mp3|ogg|oga|m4a|opus|flac)$/i.test(str(f.name)));
       const audio = audioFiles.find((f) => /\.mp3$/i.test(str(f.name))) || audioFiles[0];
       if (!audio) continue;
-      // радиошоу и лекции длятся часами: песня — это минуты
+      // радиошоу и лекции длятся часами: песня - это минуты
       const len = Number(audio.length) || 0;
       if (len && (len < 45 || len > 1200)) continue;
       // заголовок релиза часто «альбом (год)»: для сборника берём имя файла
@@ -225,7 +225,7 @@ async function archiveSearch(query, limit = 6) {
 // ---------- своя папка ----------
 const AUDIO_DONE = new Map(); // file -> { mtime, size, title, artist, bitrate, duration }
 
-// битрейт (кбит/с) и длительность mp3 по первому кадру — для заголовка и списка треков
+// битрейт (кбит/с) и длительность mp3 по первому кадру - для заголовка и списка треков
 const MP3_BR_V1L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
 const MP3_BR_V2L3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
 const MP3_SR = { 1: [44100, 48000, 32000], 2: [22050, 24000, 16000], 2.5: [11025, 12000, 8000] };
@@ -458,7 +458,7 @@ function create(opts) {
 
   function localSearch(query, limit = 40) {
     const q = str(query);
-    // индекс пуст, а папка выбрана — прочитать её один раз (иначе поиск всегда пустой)
+    // индекс пуст, а папка выбрана - прочитать её один раз (иначе поиск всегда пустой)
     if (!settings.files.length && settings.dir) scan();
     const files = settings.files;
     const scored = [];
@@ -483,13 +483,13 @@ function create(opts) {
       const tracks = await archiveSearch(query, limit || 6);
       return { ok: true, source: "archive", tracks };
     }
-    // «свободная музыка»: сначала Audius, а если сеть его блокирует — открытый архив
+    // «свободная музыка»: сначала Audius, а если сеть его блокирует - открытый архив
     if (src === "free") {
       try {
         const tracks = await audiusSearch(query, limit || 8);
         if (tracks.length) return { ok: true, source: "audius", tracks };
       } catch (e) {
-        // Audius отвечает 403 (Cloudflare) — это не ошибка пользователя
+        // Audius отвечает 403 (Cloudflare) - это не ошибка пользователя
       }
       const tracks = await archiveSearch(query, Math.min(limit || 6, 6));
       return { ok: true, source: "archive", tracks, fallback: "audius недоступен, ищу в открытом архиве" };
@@ -497,7 +497,7 @@ function create(opts) {
     return { ok: false, error: "неизвестный источник музыки" };
   }
 
-  // самые похожие треки из списка — для «может, ты имел в виду…»
+  // самые похожие треки из списка - для «может, ты имел в виду…»
   function best(tracks, query, limit = 5) {
     const q = str(query);
     const list = (tracks || []).map((t) => ({ t, score: q ? similar(q, t) : 0 }));
@@ -510,8 +510,8 @@ function create(opts) {
 
 // ---------- разбор команды из чата/голоса ----------
 // Солисты: «включи цой» на деле означает группу КИНО.
-// dropRe — какие слова в запросе относятся к солисту (падежи по корню);
-// если кроме солиста ничего не осталось — ищем по группе.
+// dropRe - какие слова в запросе относятся к солисту (падежи по корню);
+// если кроме солиста ничего не осталось - ищем по группе.
 const SOLOISTS = [
   { re: /(цой|цоя|цою|цое|цоем)/, dropRe: /^(виктор[а-я]*|цо[йяюе][а-я]*)$/, group: "кино" },
   { re: /(шевчук|шевчука)/, dropRe: /^(шевчук[а-я]*|юри[йяюе][а-я]*)$/, group: "ддт" },
@@ -561,7 +561,7 @@ function parseCommand(text, opts) {
 
   const songWord = /(песн|трек|композиц|мелоди|исполнител|групп)/.test(t);
   // Управление плеером понимаем с явным словом «песня/трек», а если сейчас
-  // играет музыка (allowControls) — ещё и по короткой команде без него.
+  // играет музыка (allowControls) - ещё и по короткой команде без него.
   const controlPhrase = t.split(/\s+/).length <= 3;
   if (songWord || (allowControls && controlPhrase)) {
     if (/(следующ|дальше|next)/.test(t)) return { action: "next" };
@@ -580,7 +580,7 @@ function parseCommand(text, opts) {
   const verb = /(включ|вруб|поставь|запусти|играй|сыграй|найди|найти|поищ|поиск|хочу|послушать|послушай)/.test(t);
   if (!verb) return null;
   // без слова «песня» нужен именно глагол включения или поиска:
-  // «включи кино группа крови» — музыка, «хочу спать» — нет
+  // «включи кино группа крови» - музыка, «хочу спать» - нет
   if (!songWord && !/(включ|вруб|поставь|запусти|играй|сыграй|найди|найти|поищ|поиск|послушать|послушай)/.test(t)) return null;
 
   // \b в JS не работает с кириллицей, поэтому убираем служебные слова по списку
@@ -600,13 +600,13 @@ function parseCommand(text, opts) {
     .filter((w) => w && !DROP.has(w))
     .join(" ")
     .trim();
-  // «включи группу крови» — это песня КИНО, слово «группу» здесь не служебное
+  // «включи группу крови» - это песня КИНО, слово «группу» здесь не служебное
   if (/групп[а-я]*\s+кров/.test(t)) q = "группа крови";
   // солист вместо группы: «включи цой» → «кино», «включи цоя группа крови» → «группа крови»
   q = soloistFix(t, q);
 
   if (!q) return songWord || /музык/.test(t) ? { action: "focus" } : null;
-  // без слова «песня» длинная фраза — скорее вопрос к модели, а не название
+  // без слова «песня» длинная фраза - скорее вопрос к модели, а не название
   if (!songWord && q.split(/\s+/).length > 8) return null;
   return { action: "play", query: q };
 }
@@ -623,5 +623,5 @@ module.exports = {
 };
 
 
-exports.scanPaths = function scanPaths(paths) { const out = []; const seen = new Set(); const addP = (p) => { if (!p) return; if (seen.has(p)) return; seen.add(p); try { const t = trackFromFile(p); if (t) out.push(t); } catch (e) {} }; for (const p of (paths || [])) { try { if (fs.statSync(p).isDirectory()) walk(p, 0, out, 1000); else addP(p); } catch (e) { addP(p); } } return { ok: true, tracks: out }; };
-exports.parseM3u = function parseM3u(text) { const paths = []; for (const line of String(text || "").split(/\r?\n/)) { const s = line.trim(); if (!s || s.startsWith("#")) continue; paths.push(s); } return paths; };
+module.exports.scanPaths = function scanPaths(paths) { const out = []; const seen = new Set(); const addP = (p) => { if (!p) return; if (seen.has(p)) return; seen.add(p); try { const t = trackFromFile(p); if (t) out.push(t); } catch (e) {} }; for (const p of (paths || [])) { try { if (fs.statSync(p).isDirectory()) walk(p, 0, out, 1000); else addP(p); } catch (e) { addP(p); } } return { ok: true, tracks: out }; };
+module.exports.parseM3u = function parseM3u(text) { const paths = []; for (const line of String(text || "").split(/\r?\n/)) { const s = line.trim(); if (!s || s.startsWith("#")) continue; paths.push(s); } return paths; };

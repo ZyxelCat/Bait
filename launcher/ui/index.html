@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' file: https: http: blob:; img-src 'self' data: https:; connect-src 'self' file: blob: data: https: http:; worker-src 'self' blob:" />
 <title>Байт</title>
 <style>
-  /* все цвета — переменные, чтобы тема менялась одной строкой в body[data-theme] */
+  /* все цвета - переменные, чтобы тема менялась одной строкой в body[data-theme] */
   :root {
     color-scheme: dark;
     --bg: #14161a; --bg2: #171a21; --panel: #191d24; --field: #14161a;
@@ -840,9 +840,9 @@
     <div class="note">Тогда будильники и напоминания работают сразу после включения компьютера.</div>
 
     <div class="sep"></div>
-    <label>Версия: <span id="appVer">—</span></label>
+    <label>Версия: <span id="appVer">-</span></label>
     <label for="feedInput">Источник обновлений программы (update.json)</label>
-    <input id="feedInput" type="text" placeholder="пусто — GitHub ZyxelCat/Bait" />
+    <input id="feedInput" type="text" placeholder="пусто - GitHub ZyxelCat/Bait" />
     <label class="chk"><input id="updatesOn" type="checkbox" checked /> Проверять обновления при запуске</label>
     <div class="row">
       <button id="updateCheck" type="button">Проверить обновления</button>
@@ -893,7 +893,7 @@
       <div id="radioList"></div>
     </div>
     <div id="radioCustomBox">
-      <div id="radioCustomTitle">Своё радио — вставь адрес потока (.m3u8 или .mp3)</div>
+      <div id="radioCustomTitle">Своё радио - вставь адрес потока (.m3u8 или .mp3)</div>
       <input id="radioCustomUrl" type="text" placeholder="https://example.com/stream.m3u8" spellcheck="false" autocomplete="off" />
       <div id="radioCustomRow">
         <button id="radioCustomPlay" type="button">Слушать</button>
@@ -912,8 +912,21 @@
     </div>
   </div>
 
-  <div id="musicPanel" class="music-player-skin">
-<div id="musicPanel" class="music-player-skin">
+  <div class="hint" id="hint">Спроси что-нибудь. Прикрепи файл - Word, Excel или PDF - и напиши, что с ним сделать.</div><div id="musicPanel" class="music-player-skin">
+  <div class="music-tabs-line" style="display:none">
+    <button id="musicTabFree" type="button" class="aimp-ctrl">Свободные треки</button>
+    <button id="musicTabLocal" type="button" class="aimp-ctrl">Моя папка</button>
+  </div>
+  <div class="music-search-line" style="display:none">
+    <input id="musicSearch" type="search" placeholder="поиск" />
+    <button id="musicFindBtn" type="button">найти</button>
+    <span id="musicNote"></span>
+  </div>
+  <div class="music-dir-line" style="display:none">
+    <button id="musicDirBtn" type="button">папка музыки</button>
+    <button id="musicRescan" type="button">пересканировать</button>
+    <span id="musicDirInfo"><div id="musicList" style="display:none"></div>></span>
+  </div>
   <div class="aimp-top">
     <div class="aimp-now">
       <div class="aimp-cover" id="aimpCover"></div>
@@ -924,7 +937,7 @@
         <div class="aimp-status" id="aimpStatus">стоп</div>
       </div>
       <div class="aimp-top-right">
-        <button id="plEqToggle" type="button" class="aimp-ctrl" title="эквалайзер">=</button>
+        <button id="plEqToggle" type="button" class="aimp-ctrl" title="эквалайзер">EQ</button>
         <button id="plListToggle" type="button" class="aimp-ctrl" title="плейлист">плейлист</button>
         <select id="aimpSkinSel" class="aimp-ctrl" title="скин"></select>
         <button id="aimpSkinPick" type="button" class="aimp-ctrl" title="загрузить скин .css">скин...</button>
@@ -947,14 +960,17 @@
       <button id="musicRec" type="button" class="aimp-ctrl" title="сохранить трек">REC</button>
     </div>
   </div>
-  <div class="pl-tabs" id="plTabs">
-    <div id="plTabMyFolder" class="pl-tab on" data-pl="">Моя папка</div>
-    <div id="plTabsCustom"></div>
-    <button id="plTabNew" type="button" class="aimp-ctrl" title="новый плейлист">+</button>
-  </div>
+  <div class="pl-tabs" id="plTabs"><button id="plTabNew" type="button" class="aimp-ctrl" title="новый плейлист">+</button>></div>
   <div class="pl-playlist pl-playlist-zone" id="plPlaylistBox">
-    <div class="pl-playlist" id="plPlaylist"></div>
+    <div id="plPlaylist"></div>
     <div class="empty-note" id="plEmpty">Перетащите сюда файлы или папки, либо нажмите +</div>
+  </div>
+  <div class="pl-adv-row" id="plAdvSearch" style="display:none">
+    <input id="advTitle" type="search" placeholder="исполнитель/название" style="flex:1" />
+    <input id="advArtist" type="search" placeholder="исполнитель" style="flex:1" />
+    <input id="advAlbum" type="search" placeholder="альбом" style="flex:1" />
+    <button id="advSearchGo" type="button" class="aimp-ctrl">найти</button>
+    <button id="advSearchReset" type="button" class="aimp-ctrl">сброс</button>
   </div>
   <div class="pl-tools">
     <button id="plAddBtn" type="button" title="добавить">+</button>
@@ -963,7 +979,7 @@
     <button id="plSortBtn" type="button" title="сортировка">&#8597;</button>
     <button id="plLupaBtn" type="button" title="расширенный поиск">&#128269;</button>
     <input id="plSearch" type="search" placeholder="поиск" style="flex:1;background:var(--pl-input-bg,#101a26);border:1px solid var(--pl-border,#2b3a4d);border-radius:7px;color:var(--pl-text,#e8eef4);padding:4px 7px;font-size:12px" />
-    <button id="plFileBtn" type="button" title="файл">файл</button>
+    <button id="plFileBtn" type="button" title="управление плейлистами">файл</button>
     <div class="pl-counter" id="plCounter">0 треков - 0:00</div>
   </div>
   <div class="pl-eq" id="plEqBox"><div id="musicEq"></div></div>
@@ -986,193 +1002,26 @@
       </div>
     </div>
   </div>
-
-  <div class="music-aimp">
-    <div id="aimpNow">
-      <div id="aimpCover"></div>
-      <div id="aimpNowText">
-        <div id="aimpTitle">трек не выбран</div>
-        <div id="aimpArtist"></div>
-        <div id="aimpFmt">MP3 44 кГц ~192 кбит/с Stereo</div>
-        <div id="aimpStatus">стоп</div>
-      </div>
-    </div>
-    <div id="aimpWaveRow">
-      <div id="aimpTimeL">0:00</div>
-      <div id="aimpWave" title="перемотка"></div>
-      <div id="aimpTimeR">0:00</div>
-    </div>
-    <div id="aimpControls">
-      <button id="aimpShuffle" type="button" class="aimp-ctrl" title="перемешать">перемешать</button>
-      <button id="aimpPrev" type="button" class="aimp-ctrl" title="предыдущий трек">⏮</button>
-      <button id="aimpPlay" type="button" class="aimp-ctrl aimp-big" title="играть / пауза">▶</button>
-      <button id="aimpStop" type="button" class="aimp-ctrl" title="стоп">■</button>
-      <button id="aimpNext" type="button" class="aimp-ctrl" title="следующий трек">⏭</button>
-      <button id="aimpRepeat" type="button" class="aimp-ctrl" title="повтор: выкл / весь список / один">повтор: выкл</button>
-    </div>
-    <div id="aimpVolRow">
-      <span>громкость</span>
-      <input type="range" id="aimpVol" min="0" max="100" step="1" value="80" />
-      <span id="aimpVolVal">80</span>
-    </div>
-    <div id="aimpSkinRow">
-      <select id="aimpSkinSel" title="скин плеера"></select>
-      <button id="aimpSkinPick" type="button" title="выбрать файл скина .css">Загрузить скин...</button>
-      <button id="aimpSkinDel" type="button" title="удалить свой скин">Удалить скин</button>
+  <div id="plModal">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span id="plModalTitle">Новый плейлист</span><button type="button" class="aimp-mclose" id="plModalClose">&#215;</button></div>
+      <div class="aimp-content"><input id="plModalInput" type="text" placeholder="имя плейлиста" style="width:100%;box-sizing:border-box;background:var(--pl-input-bg,#101a26);border:1px solid var(--pl-border,#2b3a4d);border-radius:7px;color:var(--pl-text,#e8eef4);padding:6px 8px;font-size:13px" /></div>
+      <div class="aimp-foot"><button type="button" id="plModalCancel">Отмена</button><button type="button" id="plModalOk">ОК</button></div>
     </div>
   </div>
-    <h3>Музыка</h3>
-    <div id="musicTabs">
-      <button id="musicTabFree" type="button" class="on">Свободная музыка</button>
-      <button id="musicTabLocal" type="button">Моя папка</button>
-    </div>
-
-    <div id="musicNow">трек не выбран</div>
-    <div id="musicSub">выбери трек или свою папку</div>
-    <div id="musicSeekRow">
-      <input type="range" id="musicSeek" min="0" max="1000" step="1" value="0" title="перемотка" />
-      <div id="musicTimeRow">
-        <span id="musicTime">0:00 / 0:00</span>
-        <span id="musicLeft"></span>
-      </div>
-    </div>
-    <div id="musicControls">
-      <button id="musicPrev" type="button" title="предыдущий трек">⏮</button>
-      <button id="musicPlay" type="button" title="играть / пауза">▶</button>
-      <button id="musicStop" type="button" title="остановить">■</button>
-      <button id="musicNext" type="button" title="следующий трек">⏭</button>
-      <button id="musicRec" type="button" title="сохранить трек на рабочий стол">●</button>
-      <span id="musicRecTime"></span>
-    </div>
-    <div id="musicVolRow">
-      <span>громкость</span>
-      <button id="musicVolDown" type="button" title="тише">−</button>
-      <input type="range" id="musicVol" min="0" max="100" step="1" value="80" />
-      <button id="musicVolUp" type="button" title="громче">+</button>
-      <span id="musicVolVal">80</span>
-    </div>
-
-    <div class="eqBox" id="musicEq"></div>
-
-    <div id="musicFreeBox">
-      <input id="musicSearch" type="search" placeholder="исполнитель или название песни…" />
-      <button id="musicFindBtn" type="button">Найти</button>
-      <div id="musicNote">Только свободная музыка: открытый архив, а Audius — если сеть его пускает.</div>
-      <div id="musicList"></div>
-    </div>
-
-    <div id="musicLocalBox" style="display:none">
-      <div class="row">
-        <button id="musicDirBtn" type="button">Выбрать папку</button>
-        <button id="musicRescan" type="button">Обновить список</button>
-      </div>
-      <div id="musicDirInfo">папка не выбрана</div>
-      <div class="note">Байт только читает файлы с твоего диска: ничего не скачивает и не передаёт. За содержимое папки отвечаешь ты — используй только свои записи и музыку, которая свободна для прослушивания.</div>
-
-      <div id="plHead">
-        <select id="plSelect" title="плейлист"></select>
-        <button id="plNew" type="button" title="новый плейлист">＋</button>
-        <button id="plRen" type="button" title="переименовать плейлист">✎</button>
-        <button id="plDel" type="button" title="удалить плейлист">✕</button>
-      </div>
-      <div id="plRow">
-        <button id="plAdd" type="button" title="добавить текущий трек в плейлист">＋ трек</button>
-        <button id="plDrop" type="button" title="убрать текущий трек из плейлиста">− трек</button>
-        <button id="plShuffle" type="button" title="играть вперемешку">перемешать</button>
-        <button id="plRepeat" type="button" title="повторять текущий трек">повтор</button>
-      </div>
-      <div id="plInfo">все песни папки</div>
-
-      <input id="musicLocalSearch" type="search" placeholder="поиск по своей папке…" />
-      <button id="musicLocalFind" type="button">Найти</button>
-      <div id="musicLocalList"></div>
+  <div id="plConfirm">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span>Подтверждение</span><button type="button" class="aimp-mclose" id="plConfirmClose">&#215;</button></div>
+      <div class="aimp-content"><p id="plConfirmText"></p></div>
+      <div class="aimp-foot"><button type="button" id="plConfirmNo">Нет</button><button type="button" id="plConfirmYes">Да</button></div>
     </div>
   </div>
-
-  <div id="histPanel">
-    <h3>Прежние беседы</h3>
-    <input id="histSearch" type="search" placeholder="поиск по беседам…" />
-    <div id="histList"></div>
-    <div class="row">
-      <button id="histExport" type="button" title="сохранить беседу в файл">Экспорт</button>
-      <button id="histClose" type="button">Закрыть</button>
+  <div id="plInfoModal">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span>Информация</span><button type="button" class="aimp-mclose" id="plInfoClose2">&#215;</button></div>
+      <div class="aimp-content"><pre id="plInfoText" style="white-space:pre-wrap;font-size:12px"></pre></div>
+      <div class="aimp-foot"><button type="button" id="plInfoClose">Закрыть</button></div>
     </div>
   </div>
-
-  <div id="progress">
-    <div id="ptext"><span id="pmsg">скачиваю модель</span><span id="pspeed"></span></div>
-    <div id="ptrack"><div id="pbar"></div></div>
-  </div>
-
-  <div id="extra">
-    <span id="xtext">докачиваю</span>
-    <div id="xtrack"><div id="xbar"></div></div>
-  </div>
-
-  <div id="chat">
-    <div class="hint" id="hint">Спроси что-нибудь. Прикрепи файл кнопкой 📎 — Word, Excel или PDF — и напиши, что с ним сделать: заменить текст, удалить фразу, поправить формулу, убрать страницы.</div>
-  </div>
-
-  <footer>
-    <div id="miniPlayer">
-      <div id="miniBox">
-        <div id="miniNow">трек</div>
-        <div id="miniSub">открытый архив</div>
-        <input type="range" id="miniSeek" min="0" max="1000" step="1" value="0" title="перемотка" />
-        <div id="miniTimeRow"><span id="miniTime">0:00 / 0:00</span><span id="miniLeft"></span></div>
-        <div id="miniControls">
-          <button id="miniPrev" type="button" title="предыдущий трек">⏮</button>
-          <button id="miniPlay" type="button" title="играть / пауза">▶</button>
-          <button id="miniStop" type="button" title="остановить">■</button>
-          <button id="miniNext" type="button" title="следующий трек">⏭</button>
-          <button id="miniRec" type="button" title="сохранить трек на рабочий стол">●</button>
-        </div>
-        <div id="miniVolRow">
-          <span>громкость</span>
-          <button id="miniVolDown" type="button" title="тише">−</button>
-          <input type="range" id="miniVol" min="0" max="100" step="1" value="80" />
-          <button id="miniVolUp" type="button" title="громче">+</button>
-          <span id="miniVolVal">80</span>
-        </div>
-      </div>
-    </div>
-    <div id="attachBar"></div>
-    <button id="attach" title="прикрепить файл: Word, Excel, PDF" aria-label="прикрепить файл">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-    </button>
-    <button id="mic" title="голосовой ввод: нажми и говори (Vosk) · горячая клавиша Ctrl+Shift+Space">Голос</button>
-    <textarea id="input" placeholder="Напиши сообщение…  📎 - прикрепить Word, Excel или PDF.  (Enter - отправить, Shift+Enter - новая строка)"></textarea>
-    <button id="stop">Стоп</button>
-    <button id="send">Отправить</button>
-  </footer>
-
-  <div id="updModal" class="modal">
-    <div class="modal-box">
-      <h3 id="updTitle">Есть обновления</h3>
-      <div class="sub" id="updSub">Установлено сейчас и что доступно.</div>
-      <div id="updList"></div>
-      <div id="updProgressWrap" style="display:none">
-        <div class="upd-line"><span id="updPText">обновляю…</span><span id="updPPct"></span></div>
-        <div class="upd-track"><div id="updPBar"></div></div>
-      </div>
-      <div class="modal-actions">
-        <button id="updLater" type="button">Позже</button>
-        <button id="updApply" type="button" class="primary">Обновить</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="ctxmenu" role="menu">
-    <button type="button" id="ctxCut" role="menuitem">Вырезать</button>
-    <button type="button" id="ctxCopySel" role="menuitem">Копировать</button>
-    <button type="button" id="ctxPaste" role="menuitem">Вставить</button>
-    <button type="button" id="ctxSelectAll" role="menuitem">Выделить всё</button>
-    <div id="ctxSep"></div>
-    <button type="button" id="ctxCopyAll" role="menuitem">Копировать всё сообщение</button>
-  </div>
-  <div id="toast"></div>
-
-  <script src="../vendor/hls.min.js"></script>
-  <script src="app.js"></script>
-</body>
-</html>
+  <div id="plMenu" class="pl-menu"></div>
+</div>

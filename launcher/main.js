@@ -20,7 +20,7 @@ const radio = require("./radio");
 const songs = require("./songs");
 const alarms = require("./alarms");
 const files = require("./files");
-// музыка: индекс своей папки лежит рядом с настройками (в установленном Байте — data)
+// музыка: индекс своей папки лежит рядом с настройками (в установленном Байте - data)
 const music = songs.create({ dataDir: path.dirname(config.settingsPath) });
 // будильники и напоминания хранятся рядом с настройками
 const alarmStore = alarms.create({ dataDir: path.dirname(config.settingsPath) });
@@ -114,7 +114,7 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   // Без меню (Menu.setApplicationMenu(null)) в Electron не работают Ctrl+C / Ctrl+V / Ctrl+X /
-  // Ctrl+A / Ctrl+Z — из буфера обмена ничего не вставить. Обрабатываем сочетания сами.
+  // Ctrl+A / Ctrl+Z - из буфера обмена ничего не вставить. Обрабатываем сочетания сами.
   win.webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
     const wc = win.webContents;
@@ -191,7 +191,7 @@ function trayHint() {
   try {
     tray.displayBalloon({
       title: "Байт свёрнут",
-      content: "Будильники и напоминания продолжат работать. Выход — правой кнопкой по значку в трее.",
+      content: "Будильники и напоминания продолжат работать. Выход - правой кнопкой по значку в трее.",
       iconType: "info",
     });
   } catch {}
@@ -210,7 +210,7 @@ function createTray() {
     if (icon.isEmpty()) icon = null;
   } catch {}
   if (!icon) {
-    // запасной вариант — иконка самого exe
+    // запасной вариант - иконка самого exe
     tray = new Tray(nativeImage.createEmpty());
     app
       .getFileIcon(process.execPath, { size: "small" })
@@ -240,11 +240,11 @@ async function boot() {
     crash: (c) => onCrash(c),
   });
   comps = createComponents(config, COMPONENTS, { log: (l) => pushLog(l) });
-  // в рабочей папке разработчика компоненты уже на месте — ничего не качаем
+  // в рабочей папке разработчика компоненты уже на месте - ничего не качаем
   const useComponents = config.packaged || !!process.env.BAIT_COMPONENTS;
 
   try {
-    // движок — самое важное: без него нет ответов
+    // движок - самое важное: без него нет ответов
     const engineId = await comps.pickEngine();
     pushLog("движок: " + engineId + (engineId === "engine-cuda" ? " (нашлась видеокарта NVIDIA)" : " (видеокарты NVIDIA нет)"));
     if (useComponents && !comps.isReady(engineId)) {
@@ -271,11 +271,11 @@ async function boot() {
     push({ proxyPort });
     push({ step: "ready", text: "готов", pct: 100 });
     pushLog(`[${new Date().toISOString().slice(11, 19)}] Байт готов: движок ${port}, прокси ${proxyPort}`);
-    // проверка обновлений — ненавязчиво, после того как окно уже открылось
+    // проверка обновлений - ненавязчиво, после того как окно уже открылось
     setTimeout(() => {
       checkUpdatesOnStart().catch((e) => pushLog("проверка обновлений: " + (e.message || e)));
     }, 2500);
-    // голос и офис — фоном, чат уже работает
+    // голос и офис - фоном, чат уже работает
     if (useComponents) backgroundExtras();
     else startVoiceServer();
   } catch (err) {
@@ -338,7 +338,7 @@ ipcMain.handle("bait:open-url", (_e, url) => {
 });
 
 // ---------- модель ----------
-const MIN_MODEL_BYTES = 300 * 1024 * 1024; // меньше — файл битый или недокачан
+const MIN_MODEL_BYTES = 300 * 1024 * 1024; // меньше - файл битый или недокачан
 
 function fmtMb(bytes) {
   return (bytes / 1024 / 1024).toFixed(0) + " МБ";
@@ -455,7 +455,7 @@ function sendChat(e, ev) {
 
 function fireAlarms(items) {
   if (!win || win.isDestroyed()) return;
-  // если окно свёрнуто в трей — показываем его, иначе звонок никто не увидит
+  // если окно свёрнуто в трей - показываем его, иначе звонок никто не увидит
   showWindow(true);
   for (const a of items) {
     const text =
@@ -490,7 +490,7 @@ function handleAlarmCmd(cmd) {
     const items = alarmStore.list();
     const a = items.filter((x) => x.kind === "alarm");
     const r = items.filter((x) => x.kind === "reminder");
-    if (!items.length) return { text: "Пока ничего не стоит — ни будильников, ни напоминаний." };
+    if (!items.length) return { text: "Пока ничего не стоит - ни будильников, ни напоминаний." };
     const lines = [];
     if (a.length) {
       lines.push("Будильники:");
@@ -528,7 +528,7 @@ function handleAlarmCmd(cmd) {
   return { text: "Не понял команду с будильником." };
 }
 
-// Байт спросил «на какое время?» — следующее сообщение считаем ответом
+// Байт спросил «на какое время?» - следующее сообщение считаем ответом
 let alarmPending = null;
 
 // похоже ли сообщение на ответ временем: «13:52», «13», «в 7 утра», «через 20 минут»
@@ -573,7 +573,7 @@ function answerAlarm(e, cmd, userText, keepPending) {
 // ---------- вложенные файлы: Word, Excel, PDF ----------
 const FILES_OUT = path.join(config.dataRoot, "files-out");
 
-// короткий запрос к модели (без потока) — нужен только для «перепиши текст»
+// короткий запрос к модели (без потока) - нужен только для «перепиши текст»
 async function askModelText(prompt) {
   if (!state.port) return "";
   const r = await httpPostJson(
@@ -643,7 +643,7 @@ async function answerFile(e, paths, text) {
   }
 }
 
-// скрепка — выбрать файл
+// скрепка - выбрать файл
 ipcMain.handle("bait:attach-pick", async () => {
   const r = await dialog.showOpenDialog(win, {
     title: "Прикрепить файл",
@@ -696,13 +696,13 @@ ipcMain.on("bait:chat", async (e, text, attach) => {
   const attachList = (Array.isArray(attach) ? attach : attach ? [attach] : []).filter((p) => p && fs.existsSync(p));
   if ((!clean && !attachList.length) || busy) return;
 
-  // приложен файл — работаем с документом, модель для этого не нужна
+  // приложен файл - работаем с документом, модель для этого не нужна
   if (attachList.length) {
     await answerFile(e, attachList, clean);
     return;
   }
 
-  // ждали время — «13:52» или «в 7 утра» достраиваем в исходную команду
+  // ждали время - «13:52» или «в 7 утра» достраиваем в исходную команду
   if (alarmPending && Date.now() - alarmPending.at < 5 * 60 * 1000 && looksLikeTimeAnswer(clean)) {
     const merged =
       (alarmPending.kind === "alarm" ? alarmPending.text + " на " : alarmPending.text + " в ") + clean;
@@ -716,7 +716,7 @@ ipcMain.on("bait:chat", async (e, text, attach) => {
   }
   alarmPending = null;
 
-  // будильники и напоминания — без модели
+  // будильники и напоминания - без модели
   const alarmCmd = alarms.parseCommand(clean);
   if (alarmCmd) {
     answerAlarm(e, alarmCmd, clean);
@@ -1011,7 +1011,7 @@ function settingsPublic() {
 function autostartEnabled() {
   try {
     if (!config.packaged) return !!settings.autostart;
-    // Electron по-разному сопоставляет запись (с name, с args, без них) — проверяем все варианты
+    // Electron по-разному сопоставляет запись (с name, с args, без них) - проверяем все варианты
     const variants = [
       { name: "Bait", path: process.execPath, args: ["--hidden"] },
       { name: "Bait" },
@@ -1068,7 +1068,7 @@ async function radioCheckStream(rawUrl) {
       } catch (e) {}
       return { ok: true, status: res.status, type };
     }
-    // иногда поток отдаётся как text/plain — смотрим первые строки на плейлист
+    // иногда поток отдаётся как text/plain - смотрим первые строки на плейлист
     const head = await res.text().catch(() => "");
     if (/#EXTM3U|#EXT-X-|^http/i.test(head.slice(0, 2000))) {
       return { ok: true, status: res.status, type: type || "playlist" };
@@ -1087,7 +1087,7 @@ ipcMain.handle("bait:radio-check", (_e, url) => radioCheckStream(url));
 
 // ---------- запись эфира на рабочий стол ----------
 // Пишем поток станции во временный файл, при остановке отдаём mp3:
-// mp3-поток переносим как есть, aac — перекодируем ffmpeg (если он есть рядом с Батом).
+// mp3-поток переносим как есть, aac - перекодируем ffmpeg (если он есть рядом с Батом).
 let radioRec = null;
 
 function desktopDir() {
@@ -1327,9 +1327,9 @@ ipcMain.handle("bait:radio-rec-stop", async () => {
 function safeMusicName(t) {
   const artist = String(t.artist || "").trim();
   let title = String(t.title || "").trim();
-  // в названии уже есть исполнитель — не дублируем «КИНО - КИНО - …»
+  // в названии уже есть исполнитель - не дублируем «КИНО - КИНО - …»
   if (artist && title.toLowerCase().startsWith(artist.toLowerCase())) {
-    title = title.slice(artist.length).replace(/^[\s\-–—:.]+/, "").trim();
+    title = title.slice(artist.length).replace(/^[\s\---:.]+/, "").trim();
   }
   const base = safeFilePart((artist && title ? artist + " - " : "") + title) || "трек";
   let ext = ".mp3";
@@ -1376,7 +1376,7 @@ function downloadFile(url, dest, redirects = 0) {
 }
 
 // «REC» у музыки: сохранить трек на рабочий стол.
-// Своя папка — просто копия файла. Открытый архив — скачивание.
+// Своя папка - просто копия файла. Открытый архив - скачивание.
 // Audius не сохраняем: их правила это запрещают.
 async function musicSave(track) {
   const t = track && typeof track === "object" ? track : null;
@@ -1441,7 +1441,7 @@ async function finishMusicText(r) {
   const t = await waitMusicNow(2000);
   if (t && t.title) {
     const head = r.awaitTrack === "next" ? "Следующая песня: «" : "Предыдущая песня: «";
-    return head + t.title + "»" + (t.artist ? " — " + t.artist : "") + ".";
+    return head + t.title + "»" + (t.artist ? " - " + t.artist : "") + ".";
   }
   return r.awaitTrack === "next" ? "Следующая песня." : "Предыдущая песня.";
 }
@@ -1461,7 +1461,7 @@ ipcMain.handle("bait:music-scan", () => music.scan());
 
 ipcMain.handle("bait:music-search", async (_e, source, query) => {
   try {
-    // своя папка — отдаём весь список (плеер-список), поиск по сети — короткий
+    // своя папка - отдаём весь список (плеер-список), поиск по сети - короткий
     const r = await music.search(source, query, source === "local" ? 1000 : 20);
     return { ok: true, source: r.source, tracks: r.tracks || [], fallback: r.fallback || "" };
   } catch (e) {
@@ -1475,7 +1475,7 @@ ipcMain.handle("bait:music-add-paths", async (_e, paths) => { try { const songs 
 ipcMain.handle("bait:music-add-files", async (_e) => { if (!win) return { ok:false, error:"нет окна" }; const r = await dialog.showOpenDialog(win, { title:"Добавить файлы", properties:["openFile","multiSelections"], filters:[{ name:"Аудио", extensions:["mp3","flac","wav","ogg","m4a","aac","wma","opus"] }] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; return { ok:true, paths:r.filePaths }; });
 ipcMain.handle("bait:music-add-folder", async (_e) => { if (!win) return { ok:false, error:"нет окна" }; const r = await dialog.showOpenDialog(win, { title:"Добавить папку", properties:["openDirectory"] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; return { ok:true, paths:r.filePaths }; });
 ipcMain.handle("bait:music-m3u-export", async (_e, name, lines) => { try { const p = await dialog.showSaveDialog(win, { title:"Экспорт плейлиста (.m3u)", defaultPath:String(name||"playlist.m3u"), filters:[{ name:"M3U", extensions:["m3u","m3u8"] }] }); if (!p || p.canceled) return { ok:false, error:"отменено" }; fs.writeFileSync(p.filePath, String(lines||"").replace(/\r\n/g,"\n"), "utf8"); return { ok:true }; } catch (e) { return { ok:false, error:String(e.message||e) }; } });
-ipcMain.handle("bait:music-m3u-import", async (_e) => { try { const r = await dialog.showOpenDialog(win, { title:"Импорт плейлиста (.m3u)", properties:["openFile"], filters:[{ name:"M3U", extensions:["m3u","m3u8"] }] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; const t = fs.readFileSync(r.filePaths[0], "utf8"); return { ok:true, text:String(t) }; } catch (e) { return { ok:false, error:String(e.message||e) }; } });
+ipcMain.handle("bait:music-m3u-import", async (_e) => { try { const r = await dialog.showOpenDialog(win, { title:"Импорт плейлиста (.m3u)", properties:["openFile"], filters:[{ name:"M3U", extensions:["m3u","m3u8"] }] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; const p0 = r.filePaths[0], t = fs.readFileSync(p0, "utf8"); const s = require("./songs.js"); const lines = (s.parseM3u && s.parseM3u(t)) || []; const dir = String(p0).replace(/[^\/]+$/, ""); const paths = []; for (const l of lines) { let c = String(l||""); if (!c) continue; let abs = c; if (!/^(?:[a-z]:|\\|file:\/\/)/i.test(c)) abs = require("path").join(dir, c); else if (/^file:\/\/\/?/i.test(c)) abs = decodeURI(c).replace(/^file:\/\/\/?/, "/"); if (/\.(mp3|flac|wav|ogg|m4a|aac|wma|opus)$/i.test(abs)) paths.push(abs); } return { ok:true, paths:paths }; } catch (e) { return { ok:false, error:String(e.message||e) }; } });
 
 ipcMain.handle("bait:music-skin-pick", async (_e) => {
   if (!win) return { ok: false, error: "нет окна" };
@@ -1529,7 +1529,7 @@ async function handleMusic(cmd) {
     const pct = Math.round(settings.musicVolume * 100);
     return {
       event: { type: "music", action: "volume", volume: settings.musicVolume },
-      text: (cmd.action === "louder" ? "Сделал громче" : "Сделал тише") + " — " + pct + " %.",
+      text: (cmd.action === "louder" ? "Сделал громче" : "Сделал тише") + " - " + pct + " %.",
     };
   }
   if (cmd.action === "next" || cmd.action === "prev") {
@@ -1568,7 +1568,7 @@ async function handleMusic(cmd) {
         volume: Number.isFinite(settings.musicVolume) ? settings.musicVolume : 0.8,
         source: src,
       },
-      text: "Включаю «" + t.title + "»" + (t.artist ? " — " + t.artist : "") + ".",
+      text: "Включаю «" + t.title + "»" + (t.artist ? " - " + t.artist : "") + ".",
     };
   }
   const alts = await musicSuggestions(src, cmd.query);
@@ -1577,7 +1577,7 @@ async function handleMusic(cmd) {
       event: { type: "music", action: "suggest", list: alts, query: cmd.query },
       text:
         "Песню «" + cmd.query + "» не нашёл. Может, ты имел в виду: " +
-        alts.map((t, i) => i + 1 + ") «" + t.title + "»" + (t.artist ? " — " + t.artist : "")).join("; ") +
+        alts.map((t, i) => i + 1 + ") «" + t.title + "»" + (t.artist ? " - " + t.artist : "")).join("; ") +
         "? Скажи номер или точное название.",
     };
   }
@@ -1619,7 +1619,7 @@ function handleRadio(cmd) {
     saveSettings();
     return {
       event: { type: "radio", action: "play", station: st, volume: vol },
-      text: (cmd.action === "next" ? "Следующая станция" : "Предыдущая станция") + " — «" + st.name + "».",
+      text: (cmd.action === "next" ? "Следующая станция" : "Предыдущая станция") + " - «" + st.name + "».",
     };
   }
 
@@ -1837,7 +1837,7 @@ ipcMain.handle("bait:updates-apply", async (_e, req) => {
       return result;
     }
     if (result.failed.length) {
-      // что-то не обновилось — показываем причину, но остальное уже обновлено.
+      // что-то не обновилось - показываем причину, но остальное уже обновлено.
       // Автоперезапуск здесь не делаем, чтобы сообщение успело показаться.
       result.ok = false;
       result.error = result.failed.map((f) => (f.title || f.id) + ": " + f.error).join("; ");
@@ -2004,7 +2004,7 @@ if (!singleLock) {
 }
 
 app.on("window-all-closed", async () => {
-  // значок в трее живёт отдельно от окон — не выходим, иначе пропадут будильники
+  // значок в трее живёт отдельно от окон - не выходим, иначе пропадут будильники
   if (tray) return;
   await shutdown();
   app.quit();
@@ -2019,3 +2019,6 @@ app.on("before-quit", async (e) => {
     app.quit();
   }
 });
+
+// fallback import resolver (app-side)
+if (typeof module !== 'undefined' && module.exports) {} // noop
