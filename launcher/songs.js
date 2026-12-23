@@ -621,3 +621,7 @@ module.exports = {
   norm,
   AUDIO_EXT,
 };
+
+
+exports.scanPaths = function scanPaths(paths) { const out = []; const seen = new Set(); const addP = (p) => { if (!p) return; if (seen.has(p)) return; seen.add(p); try { const t = trackFromFile(p); if (t) out.push(t); } catch (e) {} }; for (const p of (paths || [])) { try { if (fs.statSync(p).isDirectory()) walk(p, 0, out, 1000); else addP(p); } catch (e) { addP(p); } } return { ok: true, tracks: out }; };
+exports.parseM3u = function parseM3u(text) { const paths = []; for (const line of String(text || "").split(/\r?\n/)) { const s = line.trim(); if (!s || s.startsWith("#")) continue; paths.push(s); } return paths; };

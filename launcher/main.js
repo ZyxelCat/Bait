@@ -1470,6 +1470,13 @@ ipcMain.handle("bait:music-search", async (_e, source, query) => {
 });
 
 ipcMain.handle("bait:music-save", (_e, track) => musicSave(track));
+
+ipcMain.handle("bait:music-add-paths", async (_e, paths) => { try { const songs = require("./songs.js"); return songs.scanPaths ? await songs.scanPaths(paths || []) : { ok: true, tracks: [] }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle("bait:music-add-files", async (_e) => { if (!win) return { ok:false, error:"нет окна" }; const r = await dialog.showOpenDialog(win, { title:"Добавить файлы", properties:["openFile","multiSelections"], filters:[{ name:"Аудио", extensions:["mp3","flac","wav","ogg","m4a","aac","wma","opus"] }] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; return { ok:true, paths:r.filePaths }; });
+ipcMain.handle("bait:music-add-folder", async (_e) => { if (!win) return { ok:false, error:"нет окна" }; const r = await dialog.showOpenDialog(win, { title:"Добавить папку", properties:["openDirectory"] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; return { ok:true, paths:r.filePaths }; });
+ipcMain.handle("bait:music-m3u-export", async (_e, name, lines) => { try { const p = await dialog.showSaveDialog(win, { title:"Экспорт плейлиста (.m3u)", defaultPath:String(name||"playlist.m3u"), filters:[{ name:"M3U", extensions:["m3u","m3u8"] }] }); if (!p || p.canceled) return { ok:false, error:"отменено" }; fs.writeFileSync(p.filePath, String(lines||"").replace(/\r\n/g,"\n"), "utf8"); return { ok:true }; } catch (e) { return { ok:false, error:String(e.message||e) }; } });
+ipcMain.handle("bait:music-m3u-import", async (_e) => { try { const r = await dialog.showOpenDialog(win, { title:"Импорт плейлиста (.m3u)", properties:["openFile"], filters:[{ name:"M3U", extensions:["m3u","m3u8"] }] }); if (!r || r.canceled || !r.filePaths || !r.filePaths.length) return { ok:false, error:"отменено" }; const t = fs.readFileSync(r.filePaths[0], "utf8"); return { ok:true, text:String(t) }; } catch (e) { return { ok:false, error:String(e.message||e) }; } });
+
 ipcMain.handle("bait:music-skin-pick", async (_e) => {
   if (!win) return { ok: false, error: "нет окна" };
   let r;
