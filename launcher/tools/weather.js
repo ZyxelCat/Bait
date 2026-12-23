@@ -1,4 +1,4 @@
-// weather.js — погода для Байта: город запоминается, второй раз спрашивать не нужно.
+// weather.js - погода для Байта: город запоминается, второй раз спрашивать не нужно.
 // Данные: Open-Meteo (бесплатно, без ключей). Фаза луны считается по дате.
 const fs = require("fs");
 const path = require("path");
@@ -108,7 +108,7 @@ async function geocodeCity(name, ctx) {
   if (cache[key] && Date.now() - (cache[key].at || 0) < 60 * 24 * 3600 * 1000) return cache[key];
 
   // Перебираем ВСЕ варианты названия и собираем кандидатов: у геокодера «Казани»
-  // может найтись только турецкий «Казан», а «Казан» — уже Казань в России.
+  // может найтись только турецкий «Казан», а «Казан» - уже Казань в России.
   const variants = cityVariants(name);
   const candidates = [];
   for (const variant of variants) {
@@ -130,7 +130,7 @@ async function geocodeCity(name, ctx) {
       if (!rn.startsWith(v.slice(0, 4)) && !v.startsWith(rn.slice(0, 4))) continue;
       candidates.push({ r, exact: rn === v ? 2 : rn.startsWith(v) ? 1 : 0, variant });
     }
-    if (candidates.some((c) => c.r.country_code === "RU")) break; // нашли российский город — хватит
+    if (candidates.some((c) => c.r.country_code === "RU")) break; // нашли российский город - хватит
   }
   if (!candidates.length) return null;
 
@@ -285,8 +285,8 @@ function precipitationWindow(hourly) {
   const to = `${String(toHour.getHours()).padStart(2, "0")}:00`;
   const kind = describeWeather(blockCode);
   const p = blockProb ? ` (вероятность ${blockProb}%)` : "";
-  if (blockStart === start) return `${kind} — сейчас и до ${to}${p}`;
-  return `${kind} — с ${from} до ${to}${p}`;
+  if (blockStart === start) return `${kind} - сейчас и до ${to}${p}`;
+  return `${kind} - с ${from} до ${to}${p}`;
 }
 
 // «Москва» -> «Москве», «Казань» -> «Казани», «Нью-Йорк» -> «Нью-Йорке»
@@ -322,7 +322,7 @@ function tempWords(v) {
   return n < 0 ? `минус ${Math.abs(n)} ${word}` : `${n} ${word}`;
 }
 
-// то же, но без слова «градус» — когда оно уже сказано в этой фразе
+// то же, но без слова «градус» - когда оно уже сказано в этой фразе
 function tempShort(v) {
   const n = Math.round(Number(v));
   if (!Number.isFinite(n)) return "нет данных";
@@ -346,7 +346,7 @@ async function stormNow() {
   }
 }
 
-// Kp 0–9 -> сила по пятибалльной шкале
+// Kp 0-9 -> сила по пятибалльной шкале
 function stormLevel(kp) {
   if (kp >= 9) return 5;
   if (kp >= 8) return 4;
@@ -371,11 +371,11 @@ function stormLine(storm) {
   const kp = Math.round(storm.kp * 10) / 10;
   const level = Number.isFinite(storm.level) ? storm.level : stormLevel(storm.kp);
   const about = storm.about || stormAbout(storm.kp);
-  return `Магнитные бури: ${level} из 5 — ${about} (Kp ${kp}).`;
+  return `Магнитные бури: ${level} из 5 - ${about} (Kp ${kp}).`;
 }
 
 // ---------- гололёд на дорогах ----------
-// Говорим только в холодное время года (ноябрь–март) и только если мороз/около ноля.
+// Говорим только в холодное время года (ноябрь-март) и только если мороз/около ноля.
 // Летом и в тёплые дни строка не выводится вовсе.
 const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
 const ICE_CODES = new Set([66, 67]); // ледяной дождь
@@ -414,7 +414,7 @@ function iceLine(data) {
   }
   if (!Number.isFinite(minT)) minT = tNow;
   if (!Number.isFinite(minT)) return "";
-  if (minT > 1.5) return ""; // тепло — про гололёд ничего не говорим
+  if (minT > 1.5) return ""; // тепло - про гололёд ничего не говорим
 
   if (iceRain) return "⚠️ На дорогах гололёд: ледяной дождь.";
   if (snow && minT <= -0.5) return "⚠️ На дорогах гололедица и снежный накат.";
@@ -442,7 +442,7 @@ function formatAnswer(city, data, moon, storm) {
     const mm = Math.round(pressure * 0.750062); // гектопаскали -> мм ртутного столба
     const word = plural(mm, "миллиметр", "миллиметра", "миллиметров");
     const what = mm > 770 ? "повышенное" : mm < 750 ? "пониженное" : "в норме";
-    lines.push(`Давление ${mm} ${word} ртутного столба — ${what}.`);
+    lines.push(`Давление ${mm} ${word} ртутного столба - ${what}.`);
   }
   const wind = Number(cur.wind_speed_10m);
   const gust = Number(cur.wind_gusts_10m);
@@ -531,11 +531,11 @@ async function run(args = {}, ctx) {
   const st = readState(ctx);
   const city = args && args.city;
   let name = normalizeCity(city) || normalizeCity(st.lastCity && st.lastCity.name);
-  if (!name) return "не понял город — скажи, в каком городе нужна погода";
+  if (!name) return "не понял город - скажи, в каком городе нужна погода";
 
   const found = await geocodeCity(name, ctx);
   if (!found) {
-    return `не нашёл город «${String(city || name).trim()}» — назови по-другому, например «Казань» или «Москва»`;
+    return `не нашёл город «${String(city || name).trim()}» - назови по-другому, например «Казань» или «Москва»`;
   }
   const text = (args && (args.query || args.text || args.ask)) || "";
   const pd = parseDays(text);
