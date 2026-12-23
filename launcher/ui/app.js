@@ -3019,7 +3019,7 @@ function plPaint() {
   plRenBtn.disabled = !cur;
   plDelBtn.disabled = !cur;
   plShuffleBtn.classList.toggle("on", musicShuffle);
-  plRepeatBtn.classList.toggle("on", musicRepeat);
+  plRepeatBtn.classList.toggle("on", musicRepeat > 0);
 }
 
 function plReload() {
@@ -3123,14 +3123,17 @@ const AIMP_SKINS = {
 };
 let aimpSkin = "aimpGreen";
 
-function aimpSkinApply(name) {
+function aimpSkinApply(name, save) {
   const key = name && AIMP_SKINS[name] ? name : Object.keys(AIMP_SKINS).includes(name || "") ? name : "aimpGreen";
   const s = AIMP_SKINS[key] || AIMP_SKINS.aimpGreen;
   let st = document.getElementById("musicSkinStyle");
   if (!st) { st = document.createElement("style"); st.id = "musicSkinStyle"; document.head.appendChild(st); }
-  st.textContent = s.css;
+  let finalCss = String(s.css || "");
+  const bodyEl = document.getElementById("musicPanel");
+  if (bodyEl && finalCss.indexOf(".music-player-skin") >= 0) { finalCss = finalCss.replace(/\.music-player-skin/g, "#musicPanel"); bodyEl.classList.add("music-player-skin"); } else if (bodyEl && /--pl-/.test(finalCss) && finalCss.indexOf("#musicPanel") < 0 && finalCss.indexOf(":root") < 0) { finalCss = "#musicPanel{" + finalCss + "}"; }
+  st.textContent = finalCss;
   aimpSkin = key;
-  try { window.bait.settingsSet({ musicSkin: key }); } catch (e) {}
+  if (save) try { window.bait.settingsSet({ musicSkin: key }); } catch (e) {}
   const sel = document.getElementById("aimpSkinSel");
   if (sel) sel.value = key;
 }
@@ -3210,8 +3213,10 @@ function aimpWavePaint() {
   const name = (musicCur && (musicCur.title || musicCur.file || "")) || "трек";
   const bars = aimpWaveBars(name, 36);
   let svg = '<svg width="100%" height="34" viewBox="0 0 360 34" preserveAspectRatio="none" aria-hidden="true">';
-  const accent = getComputedStyle(document.body).getPropertyValue("--pl-accent").trim() || "#2ecc40";
-  const dim = getComputedStyle(document.body).getPropertyValue("--pl-wave-dim").trim() || "#1c2936";
+  const waveEl = document.getElementById("aimpWave") || document.getElementById("musicPanel");
+  const cs = waveEl ? getComputedStyle(waveEl) : getComputedStyle(document.body);
+  const accent = cs.getPropertyValue("--pl-accent").trim() || "#2ecc40";
+  const dim = cs.getPropertyValue("--pl-wave-dim").trim() || "#1c2936";
   for (let i = 0; i < bars.length; i++) {
     const h = bars[i];
     const x = Math.round((i / bars.length) * 332) + 14;
@@ -3233,10 +3238,18 @@ function aimpToggleShuffle() {
   aimpPaint();
 }
 
+function aimpRepeatNext(mode) {
+  const m = Number(mode) >= 0 && Number(mode) <= 2 ? Number(mode) : 0;
+  const next = m >= 2 ? 0 : (m + 1);
+  return { mode: next, label: next === 1 ? "повтор: все" : next === 2 ? "повтор: один" : "повтор: выкл" };
+}
+
 function aimpCycleRepeat() {
-  musicRepeat = musicRepeat >= 2 ? 0 : (musicRepeat + 1);
+  const r = aimpRepeatNext(musicRepeat);
+  musicRepeat = r.mode;
   try { window.bait.settingsSet({ musicRepeat: musicRepeat }); } catch (e) {}
   aimpPaint();
+  plPaint();
 }
 
 function aimpSeekPct(pct) {
@@ -3251,10 +3264,13 @@ function aimpSkinLoadUser() {
     if (!r || !r.ok) { if (r && r.error) aimpToastMsg(r.error, 2800); return; }
     const css = String(r.css || "");
     if (!/--pl-/.test(css)) { aimpToastMsg("в файле нет переменных --pl-*", 2800); return; }
+    css = String(css).replace(/\.music-player-skin/g, "#musicPanel");
     let users = JSON.parse(localStorage.getItem("bait.musicSkins") || "[]").filter((x) => x && x.name && x.css && /--pl-/.test(x.css));
     const name = String(r.name || "скин").replace(/\.css$/i, "");
     if (!users.some((u) => u.name === name)) { users.push({ name: name, css: css }); localStorage.setItem("bait.musicSkins", JSON.stringify(users.slice(-20))); }
     AIMP_SKINS["user:" + name] = { name: name, css: css };
+  const mpEl = document.getElementById("musicPanel");
+  if (mpEl) mpEl.classList.add("music-player-skin");
     aimpSkinList();
     aimpSkinApply("user:" + name);
     aimpToastMsg("скин применён: " + name, 2400);
@@ -3284,9 +3300,23 @@ function aimpToastMsg(m, ms) {
 
 function aimpInit() {
   aimpSkinList();
-  let sk = "aimpGreen";
-  try { const s = window.bait && window.bait.settingsGet ? null : null; void s; } catch (e) {}
-  aimpSkinApply(sk);
+  try {
+    const raw = localStorage.getItem("bait.musicSkins") || "[]";
+    const u = JSON.parse(raw);
+    if (Array.isArray(u)) for (const x of u) if (x && x.name && x.css && /--pl-/.test(x.css)) AIMP_SKINS["user:" + String(x.name)] = { name: String(x.name), css: String(x.css) };
+  } catch (e) {}
+  const skinFinish = (sk) => {
+    aimpSkinList();
+    aimpSkinApply(sk || "aimpGreen", false);
+    const ssel = document.getElementById("aimpSkinSel");
+    if (ssel && AIMP_SKINS[aimpSkin]) ssel.value = aimpSkin;
+  };
+  try {
+    window.bait.settingsGet().then((s) => {
+      if (s && s.musicSkin && (AIMP_SKINS[s.musicSkin] || String(s.musicSkin).indexOf("user:") === 0)) skinFinish(s.musicSkin);
+      else skinFinish("aimpGreen");
+    }).catch(() => skinFinish("aimpGreen"));
+  } catch (e) { skinFinish("aimpGreen"); }
   const sel = document.getElementById("aimpSkinSel");
   if (sel) sel.onchange = () => aimpSkinApply(sel.value);
   const pick = document.getElementById("aimpSkinPick");
@@ -3916,11 +3946,16 @@ if (plSelect) {
 
   plShuffleBtn.onclick = () => {
     musicShuffle = !musicShuffle;
+    try { window.bait.settingsSet({ musicShuffle: musicShuffle }); } catch (e) {}
+    aimpPaint();
     plPaint();
   };
 
   plRepeatBtn.onclick = () => {
-    musicRepeat = !musicRepeat;
+    const r = aimpRepeatNext(musicRepeat);
+    musicRepeat = r.mode;
+    try { window.bait.settingsSet({ musicRepeat: musicRepeat }); } catch (e) {}
+    aimpPaint();
     plPaint();
   };
 }

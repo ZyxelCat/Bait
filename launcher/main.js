@@ -1481,7 +1481,7 @@ ipcMain.handle("bait:music-skin-pick", async (_e) => {
   let css;
   try { css = fs.readFileSync(p, "utf8"); } catch (e) { return { ok: false, error: String(e.message || e) }; }
   if (!css || !/--pl-/.test(css)) return { ok: false, error: "в файле нет переменных --pl-*" };
-  return { ok: true, name: String(p.split("/").pop() || "skin.css"), css };
+  return { ok: true, name: String(p.split(/[\\/]/).pop() || "skin.css"), css };
 });
 
 
