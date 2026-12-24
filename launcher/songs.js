@@ -276,6 +276,58 @@ function mp3Info(file) {
   }
 }
 
+// длительность и битрейт aac (ADTS): идём по кадрам и складываем сэмплы
+function aacInfo(file) {
+  if (path.extname(String(file)).toLowerCase() !== ".aac") return { bitrate: 0, duration: 0 };
+  const SR = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  try {
+    const buf = fs.readFileSync(file);
+    let p = 0;
+    if (buf.length >= 10 && buf.toString("latin1", 0, 3) === "ID3") {
+      const tagSize = ((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f);
+      p = 10 + Math.max(0, tagSize);
+    }
+    const syncAt = (k) => k + 6 < buf.length && buf[k] === 0xff && (buf[k + 1] & 0xf6) === 0xf0;
+    let samples = 0;
+    let frames = 0;
+    let sr = 0;
+    let i = p;
+    while (i + 7 <= buf.length) {
+      if (!syncAt(i)) {
+        i++;
+        continue;
+      }
+      const srIdx = (buf[i + 2] >> 2) & 0x0f;
+      if (srIdx >= 13) {
+        i++;
+        continue;
+      }
+      const frameLen = ((buf[i + 3] & 0x03) << 11) | (buf[i + 4] << 3) | ((buf[i + 5] >> 5) & 0x07);
+      if (frameLen < 7 || i + frameLen > buf.length) {
+        i++;
+        continue;
+      }
+      const next = i + frameLen;
+      const nextOk = next + 4 >= buf.length || syncAt(next) || buf.toString("latin1", next, next + 3) === "ID3" || buf.toString("latin1", next, next + 3) === "TAG";
+      if (!nextOk) {
+        i++;
+        continue;
+      }
+      if (!sr) sr = SR[srIdx];
+      const blocks = (buf[i + 6] & 0x03) + 1;
+      samples += 1024 * blocks;
+      frames++;
+      i = next;
+    }
+    if (!frames || !sr) return { bitrate: 0, duration: 0 };
+    const duration = samples / sr;
+    const bitrate = duration > 0 ? Math.round((buf.length * 8) / (duration * 1000)) : 0;
+    return { bitrate, duration: Math.round(duration) };
+  } catch {
+    return { bitrate: 0, duration: 0 };
+  }
+}
+
 function decodeId3Text(buf) {
   if (!buf || !buf.length) return "";
   const enc = buf[0];
@@ -375,7 +427,7 @@ function trackFromFile(file) {
     const tags = readTags(file);
     title = tags.title || "";
     artist = tags.artist || "";
-    const info = mp3Info(file);
+    const info = path.extname(String(file)).toLowerCase() === ".aac" ? aacInfo(file) : mp3Info(file);
     bitrate = info.bitrate;
     duration = info.duration;
     if (st) AUDIO_DONE.set(file, { mtime: st.mtimeMs, size: st.size, title, artist, bitrate, duration });
