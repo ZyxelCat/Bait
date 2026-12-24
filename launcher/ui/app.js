@@ -2516,7 +2516,7 @@ window.baitRadioState = () => ({
   stations: (radioData.stations || []).length,
 });
 
-// ---------- музыка: свободные треки и своя папка (плеер в стиле AIMP) ----------
+// ---------- музыка: свободные треки и своя папка (плеер) ----------
 const musicBtnEl = document.getElementById("musicBtn");
 const musicPanel = document.getElementById("musicPanel");
 const musicListEl = document.getElementById("musicList");
@@ -3365,11 +3365,11 @@ function aimpWireDrop() {
 
 // ---------- скины плеера ----------
 const AIMP_SKINS = {
-  aimpGreen: { name: "AIMP зелёный", cls: "skin-aimpGreen", bg: "#0b120c", accent: "#2ee66b" },
-  aimpBlue: { name: "AIMP синий", cls: "skin-aimpBlue", bg: "#091320", accent: "#4fa8ff" },
-  aimpPurple: { name: "AIMP фиолетовый", cls: "skin-aimpPurple", bg: "#140b20", accent: "#b46cff" },
-  aimpOrange: { name: "AIMP оранжевый", cls: "skin-aimpOrange", bg: "#1a0f07", accent: "#ff9a2e" },
-  aimpRed: { name: "AIMP красный", cls: "skin-aimpRed", bg: "#1a0a0b", accent: "#ff5a5a" },
+  aimpGreen: { name: "Зелёный", cls: "skin-aimpGreen", bg: "#0b120c", accent: "#2ee66b" },
+  aimpBlue: { name: "Синий", cls: "skin-aimpBlue", bg: "#091320", accent: "#4fa8ff" },
+  aimpPurple: { name: "Фиолетовый", cls: "skin-aimpPurple", bg: "#140b20", accent: "#b46cff" },
+  aimpOrange: { name: "Оранжевый", cls: "skin-aimpOrange", bg: "#1a0f07", accent: "#ff9a2e" },
+  aimpRed: { name: "Красный", cls: "skin-aimpRed", bg: "#1a0a0b", accent: "#ff5a5a" },
   graphite: { name: "Ночной графит", cls: "skin-graphite", bg: "#101216", accent: "#9fb0c4" },
   light: { name: "Светлый", cls: "skin-light", bg: "#eef2f7", accent: "#0d9488" },
 };
@@ -4573,15 +4573,33 @@ $el("aimpRepeat").onclick = () => aimpCycleRepeat();
 const aimpCoverEl = $el("aimpCover");
 if (aimpCoverEl) aimpCoverEl.onclick = () => aimpPlayToggle();
 
-// волна - перемотка по клику
+// волна - перемотка по нажатию и перетаскиванию (с первого раза, даже пока волна перерисовывается)
 const aimpWaveEl = $el("aimpWave");
 if (aimpWaveEl) {
-  aimpWaveEl.addEventListener("click", (e) => {
+  let waveDrag = false;
+  const waveSeekAt = (clientX) => {
     const r = aimpWaveEl.getBoundingClientRect();
     if (!r.width) return;
-    const pct = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    const pct = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
     aimpSeekPct(pct);
+  };
+  aimpWaveEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    waveDrag = true;
+    try { aimpWaveEl.setPointerCapture(e.pointerId); } catch (er) {}
+    waveSeekAt(e.clientX);
+    e.preventDefault();
   });
+  aimpWaveEl.addEventListener("pointermove", (e) => {
+    if (waveDrag) waveSeekAt(e.clientX);
+  });
+  const waveEnd = (e) => {
+    if (!waveDrag) return;
+    waveDrag = false;
+    try { aimpWaveEl.releasePointerCapture(e.pointerId); } catch (er) {}
+  };
+  aimpWaveEl.addEventListener("pointerup", waveEnd);
+  aimpWaveEl.addEventListener("pointercancel", waveEnd);
 }
 
 // громкость в панели
