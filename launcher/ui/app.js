@@ -4258,7 +4258,7 @@ function eqEnsure(el) {
       const b = eqCtx.createBiquadFilter();
       b.type = "peaking";
       b.frequency.value = hz;
-      b.Q.value = 1;
+      b.Q.value = 1.4;
       b.gain.value = 0;
       return b;
     });
@@ -4287,6 +4287,31 @@ function eqApply() {
     rec.nodes.forEach((n, i) => {
       n.gain.value = eqOn ? eqBands[i] : 0;
     });
+  }
+  // авто-запас громкости (preamp): считаем общую АЧХ всех полос и опускаем вход,
+  // чтобы подъём низов/верхов не упирался в 0 дБ и не давал хрип и «захлёбывание»
+  let head = 1;
+  const first = eqSources.values().next().value;
+  if (eqOn && first && eqCtx) {
+    try {
+      const freqs = new Float32Array(200);
+      for (let i = 0; i < freqs.length; i++) freqs[i] = 20 * Math.pow(1000, i / (freqs.length - 1));
+      const mags = new Float32Array(freqs.length);
+      const phases = new Float32Array(freqs.length);
+      const total = new Float32Array(freqs.length).fill(1);
+      for (const n of first.nodes) {
+        n.getFrequencyResponse(freqs, mags, phases);
+        for (let i = 0; i < total.length; i++) total[i] *= mags[i];
+      }
+      let mx = 0;
+      for (let i = 0; i < total.length; i++) if (total[i] > mx) mx = total[i];
+      if (mx > 1) head = 0.95 / mx;
+    } catch (e) {
+      head = 0.5;
+    }
+  }
+  for (const rec of eqSources.values()) {
+    if (rec.pre) rec.pre.gain.value = head;
   }
 }
 
