@@ -323,67 +323,6 @@
 #radioCustomList .myRow button.myDel { flex: none; width: 26px; padding: 4px 0; }
 #radioCustomBox .myHint { font-size: 10.5px; color: var(--dim); margin: 4px 0 5px; }
 
-  #musicPanel {
-    display: none; position: fixed; top: 52px; right: 18px; z-index: 25; width: 360px;
-    max-height: 82vh; overflow: auto;
-    background: var(--panel); border: 1px solid var(--border2); border-radius: 12px; padding: 14px;
-    box-shadow: 0 10px 30px var(--shadow); color: var(--text);
-  }
-  #musicPanel.on { display: block; }
-  #musicPanel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--strong); }
-  #musicTabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  #musicTabs button { flex: 1; background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px; padding: 6px 8px; font-size: 12px; cursor: default; }
-  #musicTabs button:hover { color: var(--strong); border-color: var(--accent); }
-  #musicTabs button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
-  #musicNow { font-size: 13px; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #musicSub { font-size: 11px; color: var(--dim); margin: 2px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #musicSeekRow { margin: 0 0 8px; }
-  #musicSeek { width: 100%; height: 4px; accent-color: var(--accent); cursor: default; }
-  #musicTimeRow {
-    display: flex; justify-content: space-between; gap: 8px; margin-top: 2px;
-    font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums;
-  }
-  #musicControls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  #musicPanel button {
-    background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 7px;
-    padding: 6px 10px; font-size: 12px; cursor: default;
-  }
-  #musicPanel button:hover { color: var(--strong); border-color: var(--accent); }
-  #musicPanel button:disabled { opacity: .4; }
-  #musicPanel button:disabled:hover { color: var(--muted); border-color: var(--border2); }
-  #musicControls button { min-width: 42px; font-size: 14px; }
-  #musicControls #musicPlay.on { border-color: var(--accent); color: var(--accent-text); }
-  #musicControls #musicRec {
-    width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%;
-    font-size: 16px; font-weight: 700; letter-spacing: 0; text-align: center;
-    color: #fff; background: #c0272d; border: 1px solid #c0272d; line-height: 1;
-  }
-  #musicControls #musicRec:hover { color: #fff; background: #d8353b; border-color: #d8353b; }
-  #musicControls #musicRec.on { background: #e23b42; border-color: #e23b42; }
-  #musicRecTime { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 52px; }
-  #musicVolRow { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-  #musicVolRow span { font-size: 11px; color: var(--muted); }
-  #musicVol { flex: 1; accent-color: var(--accent); }
-  #musicVolVal { width: 34px; text-align: right; font-size: 11.5px; color: var(--muted); }
-  #musicSearch, #musicLocalSearch {
-    width: 100%; box-sizing: border-box; background: var(--field); color: var(--text);
-    border: 1px solid var(--border2); border-radius: 7px; padding: 7px 8px; font: inherit;
-    font-size: 12.5px; margin-top: 12px;
-  }
-  #musicSearch:focus, #musicLocalSearch:focus { outline: none; border-color: var(--accent); }
-  #musicFindBtn, #musicLocalFind { margin-top: 6px; width: 100%; }
-  #musicNote { color: var(--dim); font-size: 10.5px; margin-top: 8px; }
-  #musicList, #musicLocalList { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-  #musicList button, #musicLocalList button { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
-  #musicList button.on, #musicLocalList button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
-  #musicList button.last, #musicLocalList button.last { border-color: var(--accent); border-style: dashed; color: var(--accent-text); }
-  #musicList .tr-name, #musicLocalList .tr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  #musicList .tr-dur, #musicLocalList .tr-dur { flex: 0 0 auto; color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-  #musicList .tr-artist, #musicLocalList .tr-artist { color: var(--dim); font-size: 10.5px; margin-left: 4px; }
-  #musicLocalBox .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  #musicLocalBox .row button { flex: 1; }
-  #musicDirInfo { color: var(--dim); font-size: 10.5px; margin-top: 8px; word-break: break-all; }
-  #musicPanel .note { color: var(--dim); font-size: 10.5px; margin-top: 8px; line-height: 1.35; }
 
   /* ---------- эквалайзер (как в winamp/aimp) ---------- */
   .eqBox { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
@@ -408,23 +347,6 @@
   .eqBand .eqVal { font-size: 9px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .eqNote { color: var(--dim); font-size: 10px; margin-top: 6px; line-height: 1.35; }
 
-  /* ---------- плейлисты в своей папке ---------- */
-  #plHead { display: flex; gap: 6px; margin-top: 12px; align-items: center; }
-  #plSelect {
-    flex: 1; min-width: 0; background: var(--field); color: var(--text);
-    border: 1px solid var(--border2); border-radius: 7px; padding: 6px; font-size: 12px;
-  }
-  #plSelect:focus { outline: none; border-color: var(--accent); }
-  #plHead button { padding: 5px 8px; }
-  #plRow { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-  #plRow button { flex: 1 1 44%; font-size: 11.5px; }
-  #plRow button.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
-  #plInfo { color: var(--dim); font-size: 10.5px; margin-top: 6px; }
-  #musicLocalList { max-height: 250px; overflow: auto; padding-right: 2px; }
-  #musicLocalList button { display: flex; align-items: center; gap: 6px; }
-  #musicLocalList .tr-num { color: var(--dim); font-size: 10px; min-width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-  #musicLocalList .tr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  #musicLocalList .tr-artist { margin-left: 0; color: var(--dim); font-size: 10.5px; }
 
   #foodPanel {
     display: none; position: fixed; top: 52px; right: 18px; z-index: 23; width: 300px;
@@ -700,34 +622,127 @@
   .msg .wcard .wday .wp { font-size: 10px; color: #7fc9e8; background: rgba(96,180,232,0.13); border-radius: 7px; padding: 1px 5px; margin: 1px 0; }
   .msg .wcard .wday .wdm { font-size: 9.5px; color: var(--faint, #8494a6); }
   .msg .wcard .wday svg { width: 20px; height: 20px; opacity: 0.95; }
-#musicPanel { width: 560px; max-width: 98vw; max-height: 78vh; overflow-y: auto; }
-#musicPanel #musicSeekRow, #musicPanel #musicControls, #musicPanel #musicVolRow { display: none; }
-.music-aimp { display: flex; flex-direction: column; gap: 9px; padding: 10px 12px; background: var(--pl-bg, #141c26); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 14px; }
-#aimpNow { display: flex; align-items: center; gap: 12px; }
-#aimpCover svg { display: block; width: 46px; height: 46px; border-radius: 8px; background: var(--pl-cover, #223044); padding: 3px; }
-#aimpNowText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-#aimpTitle { font-size: 15px; font-weight: 600; color: var(--pl-text, #e8eef4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#aimpArtist { font-size: 12.5px; color: var(--pl-muted, #9db0c2); }
-#aimpFmt { font-size: 11.5px; color: var(--pl-muted, #9db0c2); }
-#aimpStatus { font-size: 11px; color: var(--pl-accent, #2ecc40); font-weight: 600; }
-#aimpWaveRow { display: flex; align-items: center; gap: 8px; }
-#aimpTimeL, #aimpTimeR { font-size: 11px; color: var(--pl-muted, #9db0c2); min-width: 36px; font-variant-numeric: tabular-nums; }
-#aimpWave { flex: 1; height: 34px; cursor: pointer; }
-#aimpWave svg { display: block; width: 100%; height: 34px; }
-#aimpControls { display: flex; align-items: center; gap: 7px; }
-#aimpControls .aimp-ctrl { flex: 0 0 auto; min-width: 30px; padding: 5px 9px; border-radius: 9px; background: var(--pl-panel, #1b2633); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-text, #e8eef4); font-size: 13px; cursor: pointer; }
-#aimpControls .aimp-ctrl:hover { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); }
-#aimpControls .aimp-ctrl.on { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); background: rgba(46,204,64,0.12); }
-#aimpControls .aimp-big { border-radius: 50%; width: 44px; height: 44px; font-size: 17px; }
-#aimpVolRow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--pl-text, #e8eef4); }
-#aimpVolRow input[type="range"] { flex: 1; }
-#aimpVolVal { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; color: var(--pl-muted, #9db0c2); }
-#aimpSkinRow { display: flex; align-items: center; gap: 7px; }
-#aimpSkinRow select { background: var(--pl-panel, #1b2633); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 8px; color: var(--pl-text, #e8eef4); padding: 5px 8px; font-size: 12px; }
-#aimpSkinRow button { padding: 5px 9px; border-radius: 8px; background: var(--pl-panel, #1b2633); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-text, #e8eef4); font-size: 12px; cursor: pointer; }
-#aimpSkinRow button:hover { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); }
-#musicPanel .wrow-current { background: var(--pl-row-current, #203523) !important; }
+
+  /* ---------- плеер AIMP-клон в #musicPanel ---------- */
+  #musicPanel {
+    position: fixed; top: 52px; right: 18px; z-index: 26;
+    width: 600px; max-width: 96vw; max-height: 88vh; overflow: hidden; padding: 0;
+    display: none; flex-direction: column;
+    background: var(--pl-bg, #141c26); color: var(--pl-text, #e8eef4);
+    border: 1px solid var(--pl-border, #2b3a4d); border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  }
+  #musicPanel.on { display: flex; }
+  #musicPanel button { background: var(--pl-btn, #26354a); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-text, #e8eef4); border-radius: 7px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+  #musicPanel button:hover { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); }
+  #musicPanel button.on { border-color: var(--pl-accent, #2ecc40); color: var(--pl-accent, #2ecc40); background: rgba(46,204,64,0.13); }
+  #musicPanel .am-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--pl-border, #2b3a4d); background: var(--pl-bar, #0e1a10); }
+  #musicPanel .am-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--pl-text, #e8eef4); white-space: nowrap; }
+  #musicPanel #musicTabs { display: flex; gap: 5px; margin-left: 6px; }
+  #musicPanel #musicTabs button { flex: 0 0 auto; background: var(--pl-tab, #102014); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-muted, #8fb89d); border-radius: 7px; padding: 4px 9px; font-size: 11.5px; }
+  #musicPanel #musicTabs button.on { background: var(--pl-tab-active, #1d3a26); color: var(--pl-text, #e8eef4); border-color: var(--pl-accent, #2ecc40); }
+  #musicPanel .aimp-top { display: flex; flex-direction: column; gap: 7px; padding: 9px 12px; flex: 0 0 auto; }
+  #musicPanel .aimp-now { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  #musicPanel .aimp-cover svg { display: block; width: 42px; height: 42px; border-radius: 8px; background: var(--pl-cover, #1b3322); padding: 3px; box-sizing: border-box; }
+  #musicPanel .aimp-now-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  #musicPanel .aimp-title { font-size: 13.5px; font-weight: 600; color: var(--pl-text, #e8eef4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #musicPanel .aimp-artist, #musicPanel .aimp-fmt { font-size: 11px; color: var(--pl-muted, #8fb89d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #musicPanel .aimp-status { font-size: 10.5px; color: var(--pl-accent, #2ecc40); font-weight: 600; }
+  #musicPanel .aimp-top-right { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; }
+  #musicPanel #aimpSkinSel { max-width: 110px; background: var(--pl-input-bg, #0d1a10); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 7px; color: var(--pl-text, #e8eef4); padding: 4px 5px; font-size: 11px; }
+  #musicPanel .aimp-wave-row { display: flex; align-items: center; gap: 7px; }
+  #musicPanel .aimp-time { font-size: 10.5px; color: var(--pl-muted, #8fb89d); min-width: 34px; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center; }
+  #musicPanel .aimp-wave { flex: 1; height: 30px; cursor: pointer; }
+  #musicPanel .aimp-wave svg { display: block; width: 100%; height: 30px; }
+  #musicPanel .aimp-ctrl-bar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  #musicPanel .aimp-big { width: 38px; height: 32px; font-size: 14px; border-radius: 9px; }
+  #musicPanel .aimp-big { width: 40px; height: 36px; font-size: 15px; border-radius: 10px; }
+  #musicPanel #aimpShuffle, #musicPanel #aimpRepeat { white-space: nowrap; }
+  #musicPanel .aimp-vol-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--pl-text, #e8eef4); min-width: 110px; }
+  #musicPanel .aimp-vol-row input[type="range"] { flex: 1; min-width: 40px; accent-color: var(--pl-accent, #2ecc40); }
+  #musicPanel #musicRec { color: #fff; background: #c0272d; border-color: #c0272d; }
+  #musicPanel #musicRec:hover { background: #d8353b; border-color: #d8353b; color: #fff; }
+  #musicPanel .music-dir-line { display: flex; align-items: center; gap: 6px; padding: 0 12px 6px; font-size: 10.5px; color: var(--pl-muted, #8fb89d); white-space: nowrap; }
+  #musicPanel #musicDirInfo { overflow: hidden; text-overflow: ellipsis; }
+  #musicPanel #musicLocalBox { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  #musicPanel #plListWrap { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 0 12px; }
+  #musicPanel #musicLocalBox.pl-list-hidden #plListWrap { display: none; }
+  #musicPanel .pl-tabs { display: flex; align-items: flex-end; gap: 5px; flex: 0 0 auto; padding-bottom: 0; flex-wrap: wrap; }
+  #musicPanel .pl-tab { display: flex; align-items: center; gap: 4px; padding: 5px 9px; border: 1px solid var(--pl-border, #2b3a4d); border-bottom: none; border-radius: 8px 8px 0 0; background: var(--pl-tab, #102014); color: var(--pl-muted, #8fb89d); font-size: 11.5px; cursor: pointer; max-width: 170px; }
+  #musicPanel .pl-tab span.pl-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #musicPanel .pl-tab.on { background: var(--pl-tab-active, #1d3a26); color: var(--pl-text, #e8eef4); border-color: var(--pl-accent, #2ecc40); font-weight: 600; }
+  #musicPanel .pl-tab .pl-tab-del { color: var(--pl-muted, #8fb89d); padding: 0 2px; border-radius: 4px; }
+  #musicPanel .pl-tab .pl-tab-del:hover { color: #fff; background: #c0272d; }
+  #musicPanel #plTabNew { padding: 4px 9px; }
+  #musicPanel .pl-playlist { flex: 1; min-height: 160px; overflow-y: auto; border: 1px solid var(--pl-border, #2b3a4d); border-radius: 0 8px 8px 8px; background: var(--pl-bg2, #101822); }
+  #musicPanel .pl-playlist.pl-dragover { outline: 2px solid var(--pl-accent, #2ecc40); outline-offset: -2px; }
+  #musicPanel .pl-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; color: var(--pl-text, #e8eef4); }
+  #musicPanel .pl-row.pl-odd { background: var(--pl-row-alt, #122015); }
+  #musicPanel .pl-row:hover { background: var(--pl-row-hover, #1d3324); }
+  #musicPanel .pl-row.pl-current { background: var(--pl-row-current, #1f4d2e) !important; border-left: 3px solid var(--pl-accent, #2ecc40); }
+  #musicPanel .pl-row.pl-last { outline: 1px dashed var(--pl-accent, #2ecc40); outline-offset: -1px; }
+  #musicPanel .pl-row.pl-selected { box-shadow: inset 0 0 0 1px var(--pl-accent, #2ecc40); }
+  #musicPanel .pl-num { color: var(--pl-muted, #8fb89d); min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+  #musicPanel .pl-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #musicPanel .pl-dur { color: var(--pl-muted, #8fb89d); min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+  #musicPanel .empty-note { color: var(--pl-muted, #8fb89d); font-size: 12px; padding: 16px 10px; text-align: center; }
+  #musicPanel .pl-adv-row { display: flex; gap: 5px; align-items: center; padding-top: 6px; }
+  #musicPanel .pl-adv-row input, #musicPanel #plSearch { background: var(--pl-input-bg, #0d1a10); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 7px; color: var(--pl-text, #e8eef4); padding: 4px 7px; font-size: 11.5px; min-width: 0; }
+  #musicPanel .pl-tools { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; padding: 6px 0 8px; flex-wrap: nowrap; }
+  #musicPanel .pl-tools #plSearch { flex: 1; min-width: 60px; }
+  #musicPanel .pl-tools .pl-counter { flex: 0 0 auto; font-size: 10.5px; color: var(--pl-muted, #8fb89d); white-space: nowrap; }
+  #musicPanel .pl-eq { flex: 0 0 auto; border-top: 1px solid var(--pl-border, #2b3a4d); padding: 6px 12px 9px; background: var(--pl-panel, #142116); max-height: 46vh; overflow-y: auto; }
+  #musicPanel .pl-eq.hidden { display: none; }
+  #musicPanel #musicFreeBox { padding: 0 12px 12px; overflow-y: auto; flex: 1; min-height: 0; }
+  #musicPanel #musicFreeBox .music-search-line { display: flex; gap: 6px; align-items: center; }
+  #musicPanel #musicSearch { flex: 1; background: var(--pl-input-bg, #0d1a10); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 7px; color: var(--pl-text, #e8eef4); padding: 6px 8px; font-size: 12px; min-width: 0; }
+  #musicPanel #musicNote { color: var(--pl-muted, #8fb89d); font-size: 10.5px; margin: 5px 0; }
+  #musicPanel #musicList { display: flex; flex-direction: column; gap: 3px; }
+  #musicPanel #musicList button { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
+  #musicPanel #musicList .tr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #musicPanel #musicList .tr-dur { flex: 0 0 auto; color: var(--pl-muted, #8fb89d); font-size: 10.5px; }
+  #musicPanel .pl-skin-cards { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+  #musicPanel .pl-skin-card { display: flex; flex-direction: column; gap: 4px; width: 110px; padding: 6px 7px; border: 1px solid var(--pl-border, #2b3a4d); border-radius: 8px; background: var(--pl-panel, #142116); color: var(--pl-text, #e8eef4); font-size: 11px; }
+  #musicPanel .pl-skin-card.on { border-color: var(--pl-accent, #2ecc40); }
+  #musicPanel .pl-skin-strip { height: 12px; border-radius: 4px; background: var(--pl-bg, #0b120c); overflow: hidden; }
+  #musicPanel .pl-skin-bar { height: 6px; width: 70%; margin-top: 3px; border-radius: 3px; background: var(--pl-accent, #2ecc40); }
+  #musicPanel .pl-skin-mini { display: flex; gap: 3px; flex-wrap: wrap; }
+  #musicPanel .pl-skin-mini i { width: 12px; height: 12px; border-radius: 3px; display: block; }
+  #musicPanel .pl-skin-set, #musicPanel .pl-skin-del { padding: 2px 6px; border-radius: 6px; font-size: 10px; cursor: pointer; }
+  /* модалки плеера */
+  #aimpSettings, #plModal, #plConfirm, #plInfoModal {
+    position: fixed; inset: 0; background: rgba(8,12,18,0.55); display: none; align-items: center; justify-content: center; z-index: 1200;
+  }
+  #aimpSettings.on, #plModal.on, #plConfirm.on, #plInfoModal.on { display: flex; }
+  #aimpSettings .aimp-modal, #plModal .aimp-modal, #plConfirm .aimp-modal, #plInfoModal .aimp-modal {
+    width: 640px; max-width: 94vw; max-height: 86vh; overflow: hidden; display: flex; flex-direction: column;
+    background: var(--pl-bg, #141c26); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 14px; color: var(--pl-text, #e8eef4);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+  }
+  #plModal .aimp-modal, #plConfirm .aimp-modal, #plInfoModal .aimp-modal { width: 420px; }
+  #aimpSettings .aimp-mhead, #plModal .aimp-mhead, #plConfirm .aimp-mhead, #plInfoModal .aimp-mhead { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--pl-border, #2b3a4d); font-weight: 600; font-size: 14px; }
+  #aimpSettings .aimp-mclose, #plModal .aimp-mclose, #plConfirm .aimp-mclose, #plInfoModal .aimp-mclose { border: none; background: transparent; color: var(--pl-muted, #8fb89d); font-size: 17px; cursor: pointer; line-height: 1; }
+  #aimpSettings .aimp-body { display: flex; flex: 1; overflow: hidden; }
+  #aimpSettings .aimp-nav { width: 140px; flex: 0 0 140px; overflow-y: auto; background: var(--pl-panel, #142116); border-right: 1px solid var(--pl-border, #2b3a4d); padding: 8px 0; margin: 0; }
+  #aimpSettings .aimp-nav li { padding: 7px 12px; font-size: 12px; cursor: pointer; color: var(--pl-text, #e8eef4); list-style: none; }
+  #aimpSettings .aimp-nav li.on, #aimpSettings .aimp-nav li:hover { background: var(--pl-tab-active, #1d3a26); color: var(--pl-accent, #2ecc40); }
+  #aimpSettings .aimp-content, #plModal .aimp-content, #plConfirm .aimp-content, #plInfoModal .aimp-content { flex: 1; overflow-y: auto; padding: 12px 14px; font-size: 12.5px; }
+  #aimpSettings .aimp-foot, #plModal .aimp-foot, #plConfirm .aimp-foot, #plInfoModal .aimp-foot { display: flex; align-items: center; justify-content: flex-end; gap: 7px; padding: 9px 12px; border-top: 1px solid var(--pl-border, #2b3a4d); }
+  #aimpSettings button, #plModal button, #plConfirm button, #plInfoModal button { padding: 5px 12px; border-radius: 8px; background: var(--pl-btn, #16331f); border: 1px solid var(--pl-border, #2b3a4d); color: var(--pl-text, #e8eef4); font-size: 12px; cursor: pointer; }
+  #aimpSettings button:hover, #plModal button:hover, #plConfirm button:hover, #plInfoModal button:hover { border-color: var(--pl-accent, #2ecc40); }
+  #aimpSecContent .aimp-sec { display: none; }
+  #aimpSecContent .aimp-sec.on { display: block; }
+  .pl-set-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 12px; }
+  .pl-set-row select { background: var(--pl-input-bg, #0d1a10); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 6px; color: var(--pl-text, #e8eef4); padding: 3px 6px; font-size: 11.5px; }
+  .pl-menu { position: fixed; z-index: 1500; display: none; min-width: 200px; background: var(--pl-panel, #142116); border: 1px solid var(--pl-border, #2b3a4d); border-radius: 8px; padding: 4px 0; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+  .pl-menu.on { display: block; }
+  .pl-menu button { display: block; width: 100%; text-align: left; background: transparent; border: none; color: var(--pl-text, #e8eef4); padding: 6px 10px; font-size: 12px; cursor: pointer; }
+  .pl-menu button:hover { background: var(--pl-row-hover, #1d3324); }
+  .pl-menu button.on { color: var(--pl-accent, #2ecc40); }
+  .pl-menu .pl-menu-sep { height: 1px; background: var(--pl-border, #2b3a4d); margin: 4px 0; }
+
 </style>
+<link rel="stylesheet" href="player-skins.css" />
 </head>
 <body data-theme="night">
   <header>
@@ -844,108 +859,155 @@
     </div>
   </div>
 
-  <div id="musicPanel" class="music-player-skin">
-  <div class="music-aimp">
-    <div id="aimpNow">
-      <div id="aimpCover"></div>
-      <div id="aimpNowText">
-        <div id="aimpTitle">трек не выбран</div>
-        <div id="aimpArtist"></div>
-        <div id="aimpFmt">MP3 44 кГц ~192 кбит/с Stereo</div>
-        <div id="aimpStatus">стоп</div>
+  <div id="musicPanel" class="music-player-skin skin-aimpGreen">
+    <div class="am-head">
+      <h3>Музыка</h3>
+      <div id="musicTabs">
+        <button id="musicTabFree" type="button" class="on">Свободная музыка</button>
+        <button id="musicTabLocal" type="button">Моя папка</button>
       </div>
     </div>
-    <div id="aimpWaveRow">
-      <div id="aimpTimeL">0:00</div>
-      <div id="aimpWave" title="перемотка"></div>
-      <div id="aimpTimeR">0:00</div>
-    </div>
-    <div id="aimpControls">
-      <button id="aimpShuffle" type="button" class="aimp-ctrl" title="перемешать">перемешать</button>
-      <button id="aimpPrev" type="button" class="aimp-ctrl" title="предыдущий трек">⏮</button>
-      <button id="aimpPlay" type="button" class="aimp-ctrl aimp-big" title="играть / пауза">▶</button>
-      <button id="aimpStop" type="button" class="aimp-ctrl" title="стоп">■</button>
-      <button id="aimpNext" type="button" class="aimp-ctrl" title="следующий трек">⏭</button>
-      <button id="aimpRepeat" type="button" class="aimp-ctrl" title="повтор: выкл / весь список / один">повтор: выкл</button>
-    </div>
-    <div id="aimpVolRow">
-      <span>громкость</span>
-      <input type="range" id="aimpVol" min="0" max="100" step="1" value="80" />
-      <span id="aimpVolVal">80</span>
-    </div>
-    <div id="aimpSkinRow">
-      <select id="aimpSkinSel" title="скин плеера"></select>
-      <button id="aimpSkinPick" type="button" title="выбрать файл скина .css">Загрузить скин...</button>
-      <button id="aimpSkinDel" type="button" title="удалить свой скин">Удалить скин</button>
-    </div>
-  </div>
-    <h3>Музыка</h3>
-    <div id="musicTabs">
-      <button id="musicTabFree" type="button" class="on">Свободная музыка</button>
-      <button id="musicTabLocal" type="button">Моя папка</button>
-    </div>
-
-    <div id="musicNow">трек не выбран</div>
-    <div id="musicSub">выбери трек или свою папку</div>
-    <div id="musicSeekRow">
-      <input type="range" id="musicSeek" min="0" max="1000" step="1" value="0" title="перемотка" />
-      <div id="musicTimeRow">
-        <span id="musicTime">0:00 / 0:00</span>
-        <span id="musicLeft"></span>
+    <div class="aimp-top">
+      <div class="aimp-now">
+        <div class="aimp-cover" id="aimpCover"></div>
+        <div class="aimp-now-text">
+          <div class="aimp-title" id="aimpTitle">трек не выбран</div>
+          <div class="aimp-artist" id="aimpArtist"></div>
+          <div class="aimp-fmt" id="aimpFmt">MP3 44 кГц ~192 кбит/с Stereo</div>
+          <div class="aimp-status" id="aimpStatus">стоп</div>
+        </div>
+        <div class="aimp-top-right">
+          <button id="plEqToggle" type="button" title="показать/скрыть эквалайзер">EQ</button>
+          <button id="plListToggle" type="button" title="показать/скрыть плейлист">плейлист</button>
+          <select id="aimpSkinSel" title="скин плеера"></select>
+          <button id="aimpSkinPick" type="button" title="загрузить скин .css">скин...</button>
+          <button id="aimpGear" type="button" title="настройки плеера">&#9881;</button>
+        </div>
+      </div>
+      <div class="aimp-wave-row">
+        <div class="aimp-time" id="aimpTimeL">0:00</div>
+        <div class="aimp-wave" id="aimpWave" title="перемотка"></div>
+        <div class="aimp-time" id="aimpTimeR">0:00</div>
+      </div>
+      <div class="aimp-ctrl-bar">
+        <button id="aimpShuffle" type="button" title="перемешать">перемешать</button>
+        <button id="aimpPrev" type="button" title="предыдущий трек">&#9198;</button>
+        <button id="aimpPlay" type="button" class="aimp-big" title="играть / пауза">&#9654;</button>
+        <button id="aimpStop" type="button" title="стоп">&#9632;</button>
+        <button id="aimpNext" type="button" title="следующий трек">&#9199;</button>
+        <button id="aimpRepeat" type="button" title="повтор: выкл / весь список / один трек">повтор: выкл</button>
+        <div class="aimp-vol-row"><span>громкость</span><input type="range" id="aimpVol" min="0" max="100" step="1" value="80" /><span id="aimpVolVal">80</span></div>
+        <button id="musicRec" type="button" title="сохранить трек">REC</button>
       </div>
     </div>
-    <div id="musicControls">
-      <button id="musicPrev" type="button" title="предыдущий трек">⏮</button>
-      <button id="musicPlay" type="button" title="играть / пауза">▶</button>
-      <button id="musicStop" type="button" title="остановить">■</button>
-      <button id="musicNext" type="button" title="следующий трек">⏭</button>
-      <button id="musicRec" type="button" title="сохранить трек на рабочий стол">●</button>
-      <span id="musicRecTime"></span>
-    </div>
-    <div id="musicVolRow">
-      <span>громкость</span>
-      <button id="musicVolDown" type="button" title="тише">−</button>
-      <input type="range" id="musicVol" min="0" max="100" step="1" value="80" />
-      <button id="musicVolUp" type="button" title="громче">+</button>
-      <span id="musicVolVal">80</span>
-    </div>
-
-    <div class="eqBox" id="musicEq"></div>
-
     <div id="musicFreeBox">
-      <input id="musicSearch" type="search" placeholder="исполнитель или название песни…" />
-      <button id="musicFindBtn" type="button">Найти</button>
-      <div id="musicNote">Только свободная музыка: открытый архив, а Audius — если сеть его пускает.</div>
+      <div class="music-search-line">
+        <input id="musicSearch" type="search" placeholder="исполнитель или название песни" />
+        <button id="musicFindBtn" type="button">Найти</button>
+      </div>
+      <div id="musicNote">Только свободная музыка: открытый архив, а Audius - если сеть его пускает.</div>
       <div id="musicList"></div>
     </div>
-
     <div id="musicLocalBox" style="display:none">
-      <div class="row">
-        <button id="musicDirBtn" type="button">Выбрать папку</button>
-        <button id="musicRescan" type="button">Обновить список</button>
+      <div class="music-dir-line">
+        <button id="musicDirBtn" type="button">папка музыки</button>
+        <button id="musicRescan" type="button">пересканировать</button>
+        <span id="musicDirInfo">папка не выбрана</span>
       </div>
-      <div id="musicDirInfo">папка не выбрана</div>
-      <div class="note">Байт только читает файлы с твоего диска: ничего не скачивает и не передаёт. За содержимое папки отвечаешь ты — используй только свои записи и музыку, которая свободна для прослушивания.</div>
-
-      <div id="plHead">
-        <select id="plSelect" title="плейлист"></select>
-        <button id="plNew" type="button" title="новый плейлист">＋</button>
-        <button id="plRen" type="button" title="переименовать плейлист">✎</button>
-        <button id="plDel" type="button" title="удалить плейлист">✕</button>
+      <div id="plListWrap">
+        <div class="pl-tabs" id="plTabs"><button id="plTabNew" type="button" title="новый плейлист">+</button></div>
+        <div class="pl-playlist" id="plPlaylistBox">
+          <div id="plPlaylist"></div>
+          <div class="empty-note" id="plEmpty">Перетащите сюда файлы или папки, либо нажмите +</div>
+        </div>
+        <div class="pl-adv-row" id="plAdvSearch" style="display:none">
+          <input id="advTitle" type="search" placeholder="название" />
+          <input id="advArtist" type="search" placeholder="исполнитель" />
+          <input id="advAlbum" type="search" placeholder="альбом" />
+          <button id="advSearchGo" type="button">найти</button>
+          <button id="advSearchReset" type="button">сброс</button>
+        </div>
+        <div class="pl-tools">
+          <button id="plAddBtn" type="button" title="добавить">+</button>
+          <button id="plMinusBtn" type="button" title="удалить">&#8722;</button>
+          <button id="plMoreBtn" type="button" title="разное">&#10699;</button>
+          <button id="plSortBtn" type="button" title="сортировка">&#8597;</button>
+          <button id="plLupaBtn" type="button" title="расширенный поиск">&#128269;</button>
+          <input id="plSearch" type="search" placeholder="поиск" />
+          <button id="plFileBtn" type="button" title="управление плейлистами">файл</button>
+          <div class="pl-counter" id="plCounter">0 треков - 0:00</div>
+        </div>
       </div>
-      <div id="plRow">
-        <button id="plAdd" type="button" title="добавить текущий трек в плейлист">＋ трек</button>
-        <button id="plDrop" type="button" title="убрать текущий трек из плейлиста">− трек</button>
-        <button id="plShuffle" type="button" title="играть вперемешку">перемешать</button>
-        <button id="plRepeat" type="button" title="повторять текущий трек">повтор</button>
-      </div>
-      <div id="plInfo">все песни папки</div>
-
-      <input id="musicLocalSearch" type="search" placeholder="поиск по своей папке…" />
-      <button id="musicLocalFind" type="button">Найти</button>
-      <div id="musicLocalList"></div>
+      <div class="pl-eq" id="plEqBox"><div id="musicEq"></div></div>
     </div>
   </div>
+  <div id="aimpSettings">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span>Настройки плеера</span><button type="button" class="aimp-mclose" id="aimpSettingsClose">&#215;</button></div>
+      <div class="aimp-body">
+        <ul class="aimp-nav" id="aimpSections">
+          <li data-sec="player" class="on">Плеер</li>
+          <li data-sec="playlist">Плейлист</li>
+          <li data-sec="ui">Интерфейс</li>
+          <li data-sec="about">О плеере</li>
+        </ul>
+        <div class="aimp-content" id="aimpSecContent">
+          <div class="aimp-sec on" data-sec-tag="player" id="aimpSecPlayer">
+            <div class="pl-set-row"><label><input type="checkbox" id="plClickPlayChk" /> запускать трек по клику в списке</label></div>
+            <div class="pl-set-row"><label><input type="checkbox" id="plRememberLastChk" /> запоминать последний трек</label></div>
+            <div class="pl-set-row"><span>громкость</span><input type="range" id="setMusicVolume" min="0" max="100" step="1" value="80" /><span id="setMusicVolumeVal">80</span></div>
+          </div>
+          <div class="aimp-sec" data-sec-tag="playlist" id="aimpSecPlaylist">
+            <div class="pl-set-row"><label><input type="checkbox" id="plNumbersChk" checked /> показывать номера треков</label></div>
+            <div class="pl-set-row"><label><input type="checkbox" id="plDurationsChk" checked /> показывать длительности</label></div>
+            <div class="pl-set-row"><label><input type="checkbox" id="plCounterChk" checked /> показывать счётчик треков</label></div>
+            <div class="pl-set-row"><span>сортировка</span>
+              <select id="plSortBySel"><option value="default">по умолчанию</option><option value="title">по названию</option><option value="artist">по исполнителю</option><option value="duration">по длительности</option><option value="path">по пути</option></select>
+              <select id="plSortDirSel"><option value="asc">по возрастанию</option><option value="desc">по убыванию</option></select>
+            </div>
+          </div>
+          <div class="aimp-sec" data-sec-tag="ui" id="aimpSecUi">
+            <div class="pl-set-row"><label><input type="checkbox" id="playerEqOpenChk" /> показывать эквалайзер</label></div>
+            <div class="pl-set-row"><label><input type="checkbox" id="playerListOpenChk" checked /> показывать плейлист</label></div>
+            <div class="pl-set-row"><span>скин</span><select id="aimpSkinSel2" style="flex:1"></select><button id="aimpSkinPick2" type="button">загрузить скин .css</button></div>
+            <div class="pl-skin-cards" id="aimpSkinCards2"></div>
+          </div>
+          <div class="aimp-sec" data-sec-tag="about" id="aimpSecAbout">
+            <p>Байт-плеер - локальный музыкальный плеер в стиле AIMP.</p>
+            <p>Форматы: mp3, flac, wav, ogg, m4a, aac, wma, opus. Плейлисты: .m3u, .m3u8. Скины: встроенные и свои файлы .css с переменными --pl-*.</p>
+            <p>Версия 1.0.</p>
+          </div>
+        </div>
+      </div>
+      <div class="aimp-foot">
+        <button type="button" id="aimpSettingsCancel">Отмена</button>
+        <button type="button" id="aimpSettingsApply">Применить</button>
+        <button type="button" id="aimpSettingsOk">ОК</button>
+      </div>
+    </div>
+  </div>
+  <div id="plModal">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span id="plModalTitle">Новый плейлист</span><button type="button" class="aimp-mclose" id="plModalClose">&#215;</button></div>
+      <div class="aimp-content"><input id="plModalInput" type="text" placeholder="имя плейлиста" style="width:100%;box-sizing:border-box;background:var(--pl-input-bg,#0d1a10);border:1px solid var(--pl-border,#2b3a4d);border-radius:7px;color:var(--pl-text,#e8eef4);padding:6px 8px;font-size:13px" /></div>
+      <div class="aimp-foot"><button type="button" id="plModalCancel">Отмена</button><button type="button" id="plModalOk">ОК</button></div>
+    </div>
+  </div>
+  <div id="plConfirm">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span>Подтверждение</span><button type="button" class="aimp-mclose" id="plConfirmClose">&#215;</button></div>
+      <div class="aimp-content"><p id="plConfirmText"></p></div>
+      <div class="aimp-foot"><button type="button" id="plConfirmNo">Нет</button><button type="button" id="plConfirmYes">Да</button></div>
+    </div>
+  </div>
+  <div id="plInfoModal">
+    <div class="aimp-modal">
+      <div class="aimp-mhead"><span>Информация</span><button type="button" class="aimp-mclose" id="plInfoClose2">&#215;</button></div>
+      <div class="aimp-content"><pre id="plInfoText" style="white-space:pre-wrap;font-size:12px;margin:0"></pre></div>
+      <div class="aimp-foot"><button type="button" id="plInfoClose">Закрыть</button></div>
+    </div>
+  </div>
+  <div id="plMenu" class="pl-menu"></div>
 
   <div id="histPanel">
     <h3>Прежние беседы</h3>

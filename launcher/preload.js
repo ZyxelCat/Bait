@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("bait", {
   getState: () => ipcRenderer.invoke("bait:get-state"),
@@ -16,6 +16,12 @@ contextBridge.exposeInMainWorld("bait", {
   attachSave: (p) => ipcRenderer.invoke("bait:attach-save", p),
   attachOpen: (p) => ipcRenderer.invoke("bait:attach-open", p),
   newChat: () => ipcRenderer.invoke("bait:new-chat"),
+  filePathOf: (f) => { try { return webUtils.getPathForFile(f) || null; } catch (e) { return null; } },
+  musicAddPaths: (paths) => ipcRenderer.invoke("bait:music-add-paths", paths),
+  musicAddFiles: () => ipcRenderer.invoke("bait:music-add-files"),
+  musicAddFolder: () => ipcRenderer.invoke("bait:music-add-folder"),
+  musicM3uExport: (name, lines) => ipcRenderer.invoke("bait:music-m3u-export", name, lines),
+  musicM3uImport: () => ipcRenderer.invoke("bait:music-m3u-import"),
   musicSkinPick: () => ipcRenderer.invoke("bait:music-skin-pick"),
   sessionsList: () => ipcRenderer.invoke("bait:sessions-list"),
   sessionsSearch: (q) => ipcRenderer.invoke("bait:sessions-search", q),

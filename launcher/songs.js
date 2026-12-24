@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { pathToFileURL } = require("url");
+const { pathToFileURL, fileURLToPath } = require("url");
 
 const AUDIO_EXT = new Set([".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wav", ".webm"]);
 const AUDIUS_API = "https://api.audius.co";
@@ -620,4 +620,71 @@ module.exports = {
   dice,
   norm,
   AUDIO_EXT,
+};
+
+
+module.exports.scanPaths = function scanPaths(paths) {
+  const out = [];
+  const seenFiles = new Set();
+  const addFile = (raw) => {
+    let p = String(raw || "").trim().replace(/^"|"$/g, "");
+    if (!p) return;
+    if (/^file:\/\//i.test(p)) { try { p = fileURLToPath(p); } catch (e) {} }
+    if (!p) return;
+    const k = p.toLowerCase();
+    if (seenFiles.has(k)) return;
+    seenFiles.add(k);
+    try {
+      const t = trackFromFile(p);
+      if (t && t.path) out.push(t);
+    } catch (e) {}
+  };
+  const expandM3u = (f) => {
+    let text = "";
+    try { text = fs.readFileSync(f, "utf8"); } catch (e) { return false; }
+    const dir = path.dirname(f);
+    let got = false;
+    for (const line of String(text || "").split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s || s.startsWith("#")) continue;
+      let p = s;
+      if (/^file:\/\//i.test(p)) { try { p = fileURLToPath(p); } catch (e) {} }
+      else if (!/^(?:[a-z]:|[\\/])/i.test(p)) p = path.resolve(dir, p);
+      if (AUDIO_EXT.has(path.extname(p).toLowerCase()) && fs.existsSync(p)) { addFile(p); got = true; }
+    }
+    return got;
+  };
+  const addPath = (raw) => {
+    const p = String(raw || "").trim().replace(/^"|"$/g, "");
+    if (!p) return;
+    let st = null;
+    try { st = fs.statSync(p); } catch (e) { st = null; }
+    if (st && st.isDirectory()) {
+      const files = [];
+      walk(p, 0, files, 1000);
+      for (const f of files) addFile(f);
+      return;
+    }
+    if (st && st.isFile()) {
+      const ext = path.extname(p).toLowerCase();
+      if (ext === ".m3u" || ext === ".m3u8") { expandM3u(p); return; }
+      if (AUDIO_EXT.has(ext)) addFile(p);
+      return;
+    }
+    if (/^file:\/\//i.test(p)) addFile(p);
+  };
+  for (const raw of (paths || [])) {
+    try { addPath(raw); } catch (e) {}
+  }
+  return { ok: true, tracks: out };
+};
+
+module.exports.parseM3u = function parseM3u(text) {
+  const paths = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s || s.startsWith("#")) continue;
+    paths.push(s);
+  }
+  return paths;
 };
