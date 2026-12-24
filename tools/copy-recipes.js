@@ -57,3 +57,4 @@ copyFile("components.js");
 copyFile("components.json");
 copyFile("ui/app.js");
 copyFile("ui/index.html");
+copyFile("ui/player-skins.css");
