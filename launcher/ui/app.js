@@ -4308,10 +4308,17 @@ let musicPanelW = 600;
 let musicPanelH = 0; // 0 - размер по умолчанию
 
 function musicPanelAvailH() {
-  const f = document.querySelector("footer");
   const top = musicPanel ? musicPanel.getBoundingClientRect().top : 52;
-  const fh = f ? f.getBoundingClientRect().height : 0;
-  return Math.max(240, Math.floor(window.innerHeight - top - fh - 12));
+  // нижний предел - строка ввода запроса, а не весь подвал: иначе при запущенном
+  // треке (в подвале появляется мини-плеер) окно плеера нельзя было удлинить
+  const inp = document.getElementById("input");
+  const f = document.querySelector("footer");
+  const limitTop = inp
+    ? inp.getBoundingClientRect().top
+    : f
+      ? f.getBoundingClientRect().top
+      : window.innerHeight;
+  return Math.max(240, Math.floor(limitTop - top - 10));
 }
 
 function musicPanelAdapt() {
