@@ -3,35 +3,35 @@
   "parts": {
     "engine-cpu": {
       "file": "engine-cpu.zip",
-      "size": 27771354,
-      "version": "b13689",
-      "sha256": "31a6fbf02585597785f319d1b2a2a28e23af658fb9e9bd67637d7ce36463ed03",
+      "size": 27791979,
+      "version": "b13708",
+      "sha256": "5c2bda405827d5008c9ad68ef8bedfe6f562dd5f79974b495f0dbd98ff09da2b",
       "dest": "engine",
       "urls": [
-        "https://github.com/ZyxelCat/Bait/releases/download/engine-b13689/llama-b13689-bin-win-cpu-x64.zip",
-        "https://github.com/ggml-org/llama.cpp/releases/download/b13689/llama-b13689-bin-win-cpu-x64.zip"
+        "https://github.com/ZyxelCat/Bait/releases/download/engine-b13708/llama-b13708-bin-win-cpu-x64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13708/llama-b13708-bin-win-cpu-x64.zip"
       ]
     },
     "engine-cuda": {
       "file": "engine-cuda.zip",
-      "size": 392376171,
-      "version": "b13689",
-      "sha256": "f389291623dfdc36f42696112aa26e68e70a27a183c82307827df29c296a202d",
+      "size": 392403306,
+      "version": "b13708",
+      "sha256": "d35637db6340d34be9f3ffaf90dc3e25a13dd7470b61faa920fb0c603b5ebefa",
       "dest": "engine",
       "urls": [
-        "https://github.com/ZyxelCat/Bait/releases/download/engine-b13689/llama-b13689-bin-win-cuda-12.4-x64.zip",
-        "https://github.com/ggml-org/llama.cpp/releases/download/b13689/llama-b13689-bin-win-cuda-12.4-x64.zip"
+        "https://github.com/ZyxelCat/Bait/releases/download/engine-b13708/llama-b13708-bin-win-cuda-12.4-x64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13708/llama-b13708-bin-win-cuda-12.4-x64.zip"
       ]
     },
     "cudart-cuda": {
       "file": "cudart-cuda.zip",
       "size": 391443627,
-      "version": "b13689",
+      "version": "b13708",
       "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
       "dest": "engine",
       "urls": [
-        "https://github.com/ZyxelCat/Bait/releases/download/engine-b13689/cudart-llama-bin-win-cuda-12.4-x64.zip",
-        "https://github.com/ggml-org/llama.cpp/releases/download/b13689/cudart-llama-bin-win-cuda-12.4-x64.zip"
+        "https://github.com/ZyxelCat/Bait/releases/download/engine-b13708/cudart-llama-bin-win-cuda-12.4-x64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13708/cudart-llama-bin-win-cuda-12.4-x64.zip"
       ]
     },
     "python-embed": {
