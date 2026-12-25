@@ -108,16 +108,23 @@ function wSvg(inner, big) {
   const s = big ? 'width="46" height="46" viewBox="' + wSvgSize + '"' : 'width="20" height="20" viewBox="' + wSvgSize + '"';
   return '<svg ' + s + ' aria-hidden="true">' + inner + "</svg>";
 }
+const WCLOUD_D = "M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z";
+// настоящее облако (силуэт из Material Icons) вместо прямоугольника; dx/dy/sc - сдвиг и размер
+function wCloud(dx, dy, sc, fill, stroke) {
+  const sw = (1.5 / sc).toFixed(2);
+  return '<path transform="translate(' + dx + " " + dy + ") scale(" + sc + ')" d="' + WCLOUD_D + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" stroke-linejoin="round"/>';
+}
+
 const WSVG = {
   sun: '<circle cx="22" cy="22" r="11" fill="#f7c948" stroke="#e8a81a" stroke-width="1.5"/><g stroke="#f4d47a" stroke-width="1.7" stroke-linecap="round"><line x1="22" y1="2" x2="22" y2="10"/><line x1="22" y1="34" x2="22" y2="42"/><line x1="2" y1="22" x2="10" y2="22"/><line x1="34" y1="22" x2="42" y2="22"/><line x1="9" y1="9" x2="14.6" y2="14.6"/><line x1="29.4" y1="9" x2="35.4" y2="14.6"/><line x1="9" y1="35" x2="14.6" y2="29.4"/><line x1="35.4" y1="35" x2="29.8" y2="29.4"/></g>',
-  cloudSun: '<circle cx="30" cy="16" r="8" fill="#f7c948" stroke="#e8a81a" stroke-width="1.3"/><g stroke="#f4d47a" stroke-width="1.4" stroke-linecap="round"><line x1="30" y1="10" x2="30" y2="14"/><line x1="33" y1="13" x2="35" y2="15"/></g><rect x="6" y="18" rx="5" width="30" height="18" fill="#d8e2ee" stroke="#9aa7b8" stroke-width="1.4"/><circle cx="16" cy="26" r="8" fill="#e4edf4"/>',
-  cloud: '<rect x="7" y="16" rx="5" width="30" height="19" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="16" cy="25" r="9" fill="#dbe6f1"/><circle cx="30" cy="22" r="8" fill="#dbe6f1"/>',
-  fog: '<rect x="5" y="14" rx="5" width="34" height="20" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="14" cy="25" r="7" fill="#dbe6f1"/><circle cx="30" cy="24" r="7" fill="#dbe6f1"/><line x1="6" y1="34" x2="38" y2="34" stroke="#8ea9bd" stroke-width="2" stroke-linecap="round"/>',
-  drizzle: '<rect x="7" y="15" rx="5" width="30" height="18" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="17" cy="24" r="8" fill="#dbe6f1"/><circle cx="30" cy="22" r="7" fill="#dbe6f1"/><g stroke="#7fb6e8" stroke-width="1.7" stroke-linecap="round"><line x1="12" y1="36" x2="12" y2="40"/><line x1="19" y1="37" x2="19" y2="40"/><line x1="26" y1="36" x2="26" y2="40"/></g>',
-  rain: '<rect x="7" y="14" rx="5" width="30" height="19" fill="#bfd2e4" stroke="#8fa5ba" stroke-width="1.4"/><circle cx="18" cy="22" r="9" fill="#cfe0ee"/><g stroke="#7fb6e8" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="35" x2="12" y2="41"/><line x1="20" y1="36" x2="20" y2="41"/><line x1="28" y1="35" x2="28" y2="41"/></g>',
-  snow: '<rect x="7" y="15" rx="5" width="30" height="18" fill="#cfd9e6" stroke="#92a2b2" stroke-width="1.4"/><circle cx="18" cy="22" r="8" fill="#dbe6f1"/><g fill="#ffffff" stroke="#b9d2e8" stroke-width="1.2"><circle cx="13" cy="36" r="2.6"/><circle cx="21" cy="38" r="2.6"/><circle cx="29" cy="36" r="2.6"/></g>',
-  snowRain: '<rect x="7" y="15" rx="5" width="30" height="18" fill="#bfd2e4" stroke="#8fa5ba" stroke-width="1.4"/><circle cx="18" cy="22" r="8" fill="#cfe0ee"/><g stroke="#7fb6e8" stroke-width="1.8" stroke-linecap="round"><line x1="11" y1="36" x2="11" y2="40"/><line x1="20" y1="36" x2="20" y2="40"/><line x1="29" y1="36" x2="29" y2="40"/></g><circle cx="23" cy="34" r="2.2" fill="#ffffff" stroke="#b9d2e8" stroke-width="1"/>',
-  storm: '<path d="M13 34 L19 22 L22 14 L25 22 L31 34" fill="#f7b74b" stroke="#e8941c" stroke-width="1.6"/><g stroke="#f2d98a" stroke-width="1.5" stroke-linecap="round"><line x1="22" y1="9" x2="22" y2="13"/><line x1="13" y1="16" x2="17" y2="19"/><line x1="27" y1="16" x2="31" y2="20"/><line x1="28" y1="26" x2="32" y2="30"/></g>',
+  cloudSun: '<circle cx="30" cy="13" r="7" fill="#f7c948" stroke="#e8a81a" stroke-width="1.3"/><g stroke="#f4d47a" stroke-width="1.6" stroke-linecap="round"><line x1="30" y1="3" x2="30" y2="7"/><line x1="39" y1="7" x2="42" y2="4"/><line x1="41" y1="13" x2="43" y2="13"/></g>' + wCloud(-1, 10, 1.55, "#d8e2ee", "#8ea1b5"),
+  cloud: wCloud(1, 3, 1.75, "#d3deea", "#8ea1b5"),
+  fog: wCloud(2, 0, 1.6, "#cfd9e6", "#92a2b2") + '<g stroke="#94a9bd" stroke-width="2" stroke-linecap="round"><line x1="7" y1="36" x2="37" y2="36"/><line x1="11" y1="41" x2="33" y2="41"/></g>',
+  drizzle: wCloud(2, 0, 1.65, "#cfd9e6", "#92a2b2") + '<g stroke="#7fb6e8" stroke-width="1.7" stroke-linecap="round"><line x1="14" y1="36" x2="13" y2="40"/><line x1="22" y1="37" x2="21" y2="42"/><line x1="30" y1="36" x2="29" y2="40"/></g>',
+  rain: wCloud(2, 0, 1.65, "#c2d3e3", "#8aa0b5") + '<g stroke="#6fb0e8" stroke-width="1.9" stroke-linecap="round"><line x1="15" y1="35" x2="12" y2="42"/><line x1="23" y1="36" x2="20" y2="43"/><line x1="31" y1="35" x2="28" y2="42"/></g>',
+  snow: wCloud(2, 0, 1.65, "#cfd9e6", "#92a2b2") + '<g fill="#ffffff" stroke="#a9c6e0" stroke-width="1.2"><circle cx="14" cy="38" r="2.6"/><circle cx="22" cy="40" r="2.6"/><circle cx="30" cy="38" r="2.6"/></g>',
+  snowRain: wCloud(2, 0, 1.65, "#c2d3e3", "#8aa0b5") + '<g stroke="#6fb0e8" stroke-width="1.8" stroke-linecap="round"><line x1="14" y1="36" x2="12" y2="42"/><line x1="30" y1="36" x2="28" y2="42"/></g><circle cx="22" cy="39" r="2.5" fill="#ffffff" stroke="#a9c6e0" stroke-width="1.2"/>',
+  storm: wCloud(2, -2, 1.65, "#a9bccf", "#7f93a8") + '<polygon points="23 29 15 39 20.5 39 19 43 29 32 22.5 32 26 29" fill="#f7c948" stroke="#e0a81f" stroke-width="1.2" stroke-linejoin="round"/>',
   wind: '<path d="M8 14 Q16 6 24 14 Q32 22 38 26" fill="none" stroke="#9bc2d8" stroke-width="2.6" stroke-linecap="round"/><g stroke="#89b3c7" stroke-width="1.7" stroke-linecap="round"><line x1="12" y1="22" x2="20" y2="22"/><line x1="22" y1="26" x2="32" y2="26"/><line x1="8" y1="36" x2="18" y2="36"/></g>',
   drop: '<path d="M22 12 C26 6 35 7 37 16 C39 26 32 36 22 38 C12 36 6 26 9 16 C11 7 20 6 22 12 Z" fill="#7fb6e8" stroke="#5fa6dd" stroke-width="1.4"/>',
   thermo: '<rect x="15" y="12" width="14" height="20" rx="4" fill="#e87a3b" stroke="#c96022" stroke-width="1.4"/><line x1="22" y1="34" x2="22" y2="41" stroke="#c96022" stroke-width="2.4" stroke-linecap="round"/>',
@@ -162,28 +169,39 @@ function buildWeatherCardHtml(wo) {
   const cur = wo.current || {};
   const icon = wIconByCode(cur.code, true);
   const t = cur.temp == null ? "-" : Math.round(Number(cur.temp)) + "\u00b0";
-  const lines = [];
-  lines.push('<div class="wcard">');
-  lines.push('<div class="wtop"><div class="wicon">' + icon + '</div><div class="wtemp">' + esc(String(t)) + '</div><div class="wcity"><div class="wname">' + esc(wo.city) + "</div>" + (cur.desc ? '<div class="wdesc">' + esc(String(cur.desc)) + "</div>" : "") + "</div></div>");
-  if (cur.feels != null) lines.push('<div class="wrow">' + wSvg(WSVG.thermo, false) + '<span>Ощущается как ' + Math.round(Number(cur.feels)) + "\u00b0</span></div>");
+  // шапка по центру: иконка, температура, город и описание (например «ледяной дождь»)
+  const top =
+    '<div class="wtop"><div class="wicon">' + icon + '</div><div class="wtemp">' + esc(String(t)) + '</div><div class="wcity"><div class="wname">' + esc(wo.city) + "</div>" + (cur.desc ? '<div class="wdesc">' + esc(String(cur.desc)) + "</div>" : "") + "</div></div>";
+  const left = [];
+  if (cur.feels != null) left.push('<div class="wrow">' + wSvg(WSVG.thermo, false) + '<span>Ощущается как ' + Math.round(Number(cur.feels)) + "\u00b0</span></div>");
   if (cur.wind_ms != null) {
     const g = cur.gusts_ms != null && Number(cur.gusts_ms) > Number(cur.wind_ms) + 1 ? " (порывы " + Math.round(Number(cur.gusts_ms)) + ")" : "";
-    lines.push('<div class="wrow">' + wSvg(WSVG.wind, false) + '<span>Ветер ' + Math.round(Number(cur.wind_ms)) + " м/с" + g + "</span></div>");
+    left.push('<div class="wrow">' + wSvg(WSVG.wind, false) + '<span>Ветер ' + Math.round(Number(cur.wind_ms)) + " м/с" + g + "</span></div>");
   }
-  if (cur.humidity != null) lines.push('<div class="wrow">' + wSvg(WSVG.drop, false) + '<span>Влажность ' + Math.round(Number(cur.humidity)) + "%</span></div>");
-  if (cur.pressure_mm != null) lines.push('<div class="wrow">' + wSvg(WSVG.gauge, false) + '<span>Давление ' + Math.round(Number(cur.pressure_mm)) + " мм рт.ст. " + (cur.pressure_note ? "(" + esc(String(cur.pressure_note)) + ")" : "") + "</span></div>");
+  if (cur.humidity != null) left.push('<div class="wrow">' + wSvg(WSVG.drop, false) + '<span>Влажность ' + Math.round(Number(cur.humidity)) + "%</span></div>");
+  if (cur.pressure_mm != null) left.push('<div class="wrow">' + wSvg(WSVG.gauge, false) + '<span>Давление ' + Math.round(Number(cur.pressure_mm)) + " мм рт.ст. " + (cur.pressure_note ? "(" + esc(String(cur.pressure_note)) + ")" : "") + "</span></div>");
   const precip = wo.precip || {};
-  if (precip.text && (precip.active || (precip.prob != null && Number(precip.prob) > 0))) lines.push('<div class="wrow">' + wSvg(WSVG.drop, false) + '<span>' + esc(String(precip.text)) + (precip.prob != null ? " (" + Math.round(Number(precip.prob)) + "%)" : "") + "</span></div>");
+  if (precip.text && (precip.active || (precip.prob != null && Number(precip.prob) > 0))) left.push('<div class="wrow">' + wSvg(WSVG.drop, false) + '<span>' + esc(String(precip.text)) + (precip.prob != null ? " (" + Math.round(Number(precip.prob)) + "%)" : "") + "</span></div>");
   const ice = wo.ice || {};
-  if (ice.flag) lines.push('<div class="wrow">' + wSvg(WSVG.carIce, false) + '<span>' + esc(String(ice.text)) + "</span></div>");
-  const storm = wo.storm || {};
-  if (Number(storm.level) >= 1 || Number(storm.kp) >= 3) lines.push('<div class="wrow">' + wSvg(WSVG.bolt, false) + '<span>' + esc(String(storm.text)) + "</span></div>");
-  if (wo.sunrise) lines.push('<div class="wrow">' + wSvg(WSVG.sunrise, false) + '<span>Рассвет ' + esc(String(wo.sunrise)) + "</span></div>");
-  if (wo.sunset) lines.push('<div class="wrow">' + wSvg(WSVG.sunset, false) + '<span>Закат ' + esc(String(wo.sunset)) + "</span></div>");
+  if (ice.flag) left.push('<div class="wrow">' + wSvg(WSVG.carIce, false) + '<span>' + esc(String(ice.text)) + "</span></div>");
+
+  // правая колонка: рассвет, закат, луна, магнитные бури
+  const right = [];
+  if (wo.sunrise) right.push('<div class="wrow">' + wSvg(WSVG.sunrise, false) + '<span>Рассвет ' + esc(String(wo.sunrise)) + "</span></div>");
+  if (wo.sunset) right.push('<div class="wrow">' + wSvg(WSVG.sunset, false) + '<span>Закат ' + esc(String(wo.sunset)) + "</span></div>");
   const moon = wo.moon || {};
   if (moon.name) {
-    lines.push('<div class="wrow">' + wMoonIcon(Number(moon.frac), !!moon.waxing) + '<span><b>' + esc(String(moon.name)) + "</b>" + (moon.illum != null ? ", освещённость " + Math.round(Number(moon.illum)) + "%" : "") + (moon.waxing ? ", растущая" : ", убывающая") + "</span></div>");
+    right.push('<div class="wrow">' + wMoonIcon(Number(moon.frac), !!moon.waxing) + "<span><b>Луна - " + esc(String(moon.name)) + "</b>" + (moon.illum != null ? ", освещённость " + Math.round(Number(moon.illum)) + "%" : "") + (moon.waxing ? ", растущая" : ", убывающая") + "</span></div>");
   }
+  const storm = wo.storm || {};
+  const stormOn = Number(storm.level) >= 1 || Number(storm.kp) >= 3;
+  const stormText = storm.text || "Магнитные бури: нет данных";
+  right.push('<div class="wrow' + (stormOn ? " wstorm" : "") + '">' + wSvg(WSVG.bolt, false) + "<span>" + esc(String(stormText)) + "</span></div>");
+
+  const lines = [];
+  lines.push('<div class="wcard">');
+  lines.push(top);
+  lines.push('<div class="wcols"><div class="wcol wcol-l">' + left.join("") + '</div><div class="wcol wcol-r">' + right.join("") + "</div></div>");
   const days = wo.days || [];
   if (days.length) {
     lines.push('<div class="wdays">');

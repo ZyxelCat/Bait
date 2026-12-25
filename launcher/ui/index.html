@@ -606,7 +606,7 @@
   }
   .user-attach { margin-top: 6px; font-size: 12px; color: var(--muted); }
   .msg .wcard { max-width: 760px; width: 100%; background: linear-gradient(160deg, #202c3a 0%, #17202c 100%); border: 1px solid var(--border2, #2b3a4d); border-radius: 16px; padding: 12px 14px; margin: 2px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
-  .msg .wcard .wtop { display: flex; align-items: center; gap: 12px; }
+  .msg .wcard .wtop { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; text-align: center; }
   .msg .wcard .wicon svg { display: block; }
   .msg .wcard .wtemp { font-size: 34px; font-weight: 700; color: var(--accent, #6fd3ff); line-height: 1.05; }
   .msg .wcard .wcity { display: flex; flex-direction: column; gap: 2px; }
@@ -614,6 +614,11 @@
   .msg .wcard .wdesc { font-size: 12.5px; color: var(--muted, #a9b8c8); }
   .msg .wcard .wrow, .msg .wcard .wrow { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text, #d7e2ee); }
   .msg .wcard .wrow svg, .msg .wcard .wrow svg { width: 18px; height: 18px; flex: 0 0 18px; opacity: 0.92; }
+  .msg .wcard .wcols { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-start; }
+  .msg .wcard .wcol { flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .msg .wcard .wcol-r { border-left: 1px solid rgba(255,255,255,0.09); padding-left: 16px; }
+  .msg .wcard .wstorm { color: #ffd27a; }
+  @media (max-width: 640px) { .msg .wcard .wcol-r { border-left: 0; padding-left: 0; } }
   .msg .wcard .wdays { display: flex; flex-direction: row; gap: 8px; overflow-x: auto; padding: 6px 0 2px; scrollbar-width: thin; }
   .msg .wcard .wday { flex: 0 0 auto; min-width: 76px; max-width: 92px; border: 1px solid var(--border2, #2b3a4d); border-radius: 10px; padding: 6px 6px 8px; text-align: center; background: rgba(255,255,255,0.03); display: flex; flex-direction: column; align-items: center; gap: 1px; }
   .msg .wcard .wday .wdl { font-size: 10.5px; color: var(--muted, #a9b8c8); }
