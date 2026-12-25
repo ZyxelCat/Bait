@@ -540,16 +540,22 @@ async function run(args = {}, ctx) {
   const text = (args && (args.query || args.text || args.ask)) || "";
   const pd = parseDays(text);
   const days = (args && args.days) || pd.days;
+  // свежий ответ на тот же город и тот же срок отдаём сразу из кэша (5 минут):
+  // даже если сеть медленная, повторный вопрос не ждём
+  const cacheKey = [found.lat, found.lon, days, pd.label].join("|");
+  const cached = st.cache;
+  if (cached && cached.key === cacheKey && cached.answer && Date.now() - (cached.at || 0) < 5 * 60000) {
+    return cached.answer;
+  }
   let data;
+  let storm;
   try {
-    data = await forecast(found, days);
+    [data, storm] = await Promise.all([forecast(found, days), stormNow()]);
   } catch (e) {
     return `не удалось получить погоду для «${found.name}»: ${e.message || e}`;
   }
-  const storm = await stormNow();
   const moon = moonPhase(new Date());
   const wo = weatherObject(found, data, moon, storm);
-  writeState(ctx, { lastCity: { name: found.name, country: found.country, lat: found.lat, lon: found.lon, at: Date.now() }, askedAt: Date.now() });
   let answer;
   if (days > 2 || pd.label === "на завтра") {
     const tomorrow = pd.label === "на завтра";
@@ -579,7 +585,13 @@ async function run(args = {}, ctx) {
   } else {
     answer = formatAnswer(found, data, moon, storm);
   }
-  return answer + "\n@@WEATHER@@" + JSON.stringify(wo) + "@@";
+  const outAnswer = answer + "\n@@WEATHER@@" + JSON.stringify(wo) + "@@";
+  writeState(ctx, {
+    lastCity: { name: found.name, country: found.country, lat: found.lat, lon: found.lon, at: Date.now() },
+    askedAt: Date.now(),
+    cache: { key: cacheKey, at: Date.now(), answer: outAnswer },
+  });
+  return outAnswer;
 }
 
 function lastCity(ctx) {
@@ -599,10 +611,14 @@ function awaitingCity(ctx) {
 
 // ---------- разбор фразы ----------
 const WEATHER_WORDS = /(погод|прогноз|дожд|снег|температур|градус|влажност|рассвет|закат|на\s+улице|за\s+окном|холодно|тепло)/i;
+// вопросы про готовку («запекать при какой температуре?») - это не погода,
+// хотя в них есть «температура», «градусы», «тепло» и т.п.
+const COOK_ASK = /(духовк|запек|запека|готов|свар|варить|жар|фриктюр|фритюр|микроволнов|рецепт|блюд|тесто|котлет|мясо|куриц|картош|овощ|рыб|пирог|торт|каш|суп|борщ|маринад|ужин|обед|завтрак|сковород|кастрюл|мультиварк|аэрогрил|грил|жарк|зажар)/i;
 
 function isWeatherQuestion(text) {
   const t = String(text || "").toLowerCase();
   if (!t.trim()) return false;
+  if (COOK_ASK.test(t) && !/(погод|прогноз|на\s+улице|за\s+окном)/.test(t)) return false;
   if (/(как\s+погода|погода\s+в|погода\s+на|прогноз\s+погод)/.test(t)) return true;
   return WEATHER_WORDS.test(t) && !/(новост|курс|цена|анекдот|радио)/.test(t);
 }
