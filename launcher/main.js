@@ -421,6 +421,7 @@ function loadSettings() {
     playlistActive: "",
     musicPanelW: 600,
     musicPanelH: 0,
+    musicSkin: "aimpGreen",
     autostart: false,
   };
   try {
@@ -1011,6 +1012,7 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
     if (typeof patch.playlistActive === "string") settings.playlistActive = patch.playlistActive.slice(0, 40);
     if (Number.isFinite(patch.musicPanelW)) settings.musicPanelW = Math.max(300, Math.min(1600, Math.round(patch.musicPanelW)));
     if (Number.isFinite(patch.musicPanelH)) settings.musicPanelH = Math.max(0, Math.min(2000, Math.round(patch.musicPanelH)));
+    if (typeof patch.musicSkin === "string" && patch.musicSkin.trim()) settings.musicSkin = patch.musicSkin.trim().slice(0, 60);
     if (typeof patch.autostart === "boolean") {
       settings.autostart = patch.autostart;
       applyAutostart();
@@ -1056,6 +1058,7 @@ function settingsPublic() {
     playlistActive: settings.playlistActive || "",
     musicPanelW: Number.isFinite(settings.musicPanelW) ? settings.musicPanelW : 600,
     musicPanelH: Number.isFinite(settings.musicPanelH) ? settings.musicPanelH : 0,
+    musicSkin: typeof settings.musicSkin === "string" && settings.musicSkin ? settings.musicSkin : "aimpGreen",
     autostart: autostartEnabled(),
   };
 }
