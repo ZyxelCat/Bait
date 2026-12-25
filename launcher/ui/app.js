@@ -3033,6 +3033,17 @@ function aimpPlRender() {
     }
     row.onclick = () => { if (Date.now() - aimpDragAt < 300) return; aimpPlRowClick(list, i); };
     row.ondblclick = () => { if (!aimpPlClickPlay) aimpPlRowClick(list, i, true); };
+    row.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (t.path) aimpPlSelPath = t.path;
+      aimpPlRender();
+      plMenuShow(
+        row,
+        [{ label: "Удалить трек", fn: () => { aimpPlSelPath = t.path || ""; aimpPlRemoveSel(); } }],
+        { x: e.clientX, y: e.clientY },
+      );
+    });
     frag.appendChild(row);
   }
   box.appendChild(frag);
@@ -3183,7 +3194,7 @@ function plMenuHide() {
   if (menu) menu.classList.remove("on");
   if (plMenuCloseFn) { try { plMenuCloseFn(); } catch (e) {} plMenuCloseFn = null; }
 }
-function plMenuShow(btn, items) {
+function plMenuShow(btn, items, pos) {
   const menu = document.getElementById("plMenu");
   if (!menu || !btn) return;
   plMenuHide();
@@ -3203,7 +3214,7 @@ function plMenuShow(btn, items) {
     b.onclick = (e) => { e.stopPropagation(); plMenuHide(); if (it.fn) it.fn(); };
     menu.appendChild(b);
   }
-  const r = btn.getBoundingClientRect();
+  const r = pos && Number.isFinite(pos.x) ? { left: pos.x, right: pos.x, top: pos.y, bottom: pos.y } : btn.getBoundingClientRect();
   menu.classList.add("on");
   const mw = menu.offsetWidth || 200, mh = menu.offsetHeight || 0;
   let x = Math.min(r.left, window.innerWidth - mw - 6);
@@ -4230,6 +4241,9 @@ async function musicLoadState() {
       musicSource = s.musicSource === "local" ? "local" : "free";
       const v = Number(s.musicVolume);
       musicSetVolume(Number.isFinite(v) ? v : 0.8, false);
+      if (Number.isFinite(Number(s.musicPanelW))) musicPanelW = Math.max(300, Math.min(1200, Math.round(Number(s.musicPanelW))));
+      if (Number.isFinite(Number(s.musicPanelH))) musicPanelH = Math.max(0, Math.round(Number(s.musicPanelH)));
+      musicPanelAdapt();
       if (typeof s.musicShuffle === "boolean") musicShuffle = s.musicShuffle;
       if (Number.isFinite(Number(s.musicRepeat))) musicRepeat = Math.max(0, Math.min(2, Number(s.musicRepeat)));
       playlists = Array.isArray(s.playlists)
@@ -4288,9 +4302,83 @@ function musicCloseOthers() {
   }
 }
 
+// ---------- размеры плеера: ширина (левая грань) и высота (нижняя грань) ----------
+// окно Байта сузили - панель сама ужимается, не накрывает поле ввода и не обрезает кнопки
+let musicPanelW = 600;
+let musicPanelH = 0; // 0 - размер по умолчанию
+
+function musicPanelAvailH() {
+  const f = document.querySelector("footer");
+  const top = musicPanel ? musicPanel.getBoundingClientRect().top : 52;
+  const fh = f ? f.getBoundingClientRect().height : 0;
+  return Math.max(240, Math.floor(window.innerHeight - top - fh - 12));
+}
+
+function musicPanelAdapt() {
+  if (!musicPanel) return;
+  const maxW = Math.max(300, Math.floor(window.innerWidth - 36));
+  const w = Math.max(300, Math.min(Math.round(musicPanelW || 600), maxW));
+  const maxH = musicPanelAvailH();
+  const h = Math.max(220, Math.min(Math.round(musicPanelH || Math.min(maxH, 640)), maxH));
+  musicPanel.style.width = w + "px";
+  musicPanel.style.height = h + "px";
+  musicPanel.style.maxHeight = maxH + "px";
+  musicPanel.classList.toggle("narrow", w < 470);
+}
+
+function musicPanelBindGrip(el, mode) {
+  if (!el) return;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = musicPanel.getBoundingClientRect();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    const sw = r.width;
+    const sh = r.height;
+    el.classList.add("on");
+    try { el.setPointerCapture(e.pointerId); } catch (er) {}
+    const move = (ev) => {
+      if (mode === "w") {
+        // панель прижата к правому краю: тянем влево - шире, вправо - уже
+        const w = Math.max(300, Math.min(sw + (sx - ev.clientX), window.innerWidth - 36));
+        musicPanelW = Math.round(w);
+      } else {
+        const h = Math.max(220, Math.min(sh + (ev.clientY - sy), musicPanelAvailH()));
+        musicPanelH = Math.round(h);
+      }
+      musicPanelAdapt();
+    };
+    const up = () => {
+      el.classList.remove("on");
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      try { window.bait.settingsSet({ musicPanelW: musicPanelW, musicPanelH: musicPanelH }); } catch (er) {}
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+  });
+}
+
+window.addEventListener("resize", () => {
+  if (musicPanel && musicPanel.classList.contains("on")) musicPanelAdapt();
+});
+const musicFooterEl = document.querySelector("footer");
+if (musicFooterEl && window.ResizeObserver) {
+  try {
+    new ResizeObserver(() => {
+      if (musicPanel && musicPanel.classList.contains("on")) musicPanelAdapt();
+    }).observe(musicFooterEl);
+  } catch (e) {}
+}
+
 async function musicOpen() {
   musicCloseOthers();
   musicPanel.classList.add("on");
+  musicPanelAdapt();
   if (!musicLoaded) await musicLoadState();
   musicTabPaint();
   aimpSetPanels();
@@ -4767,6 +4855,8 @@ $el("aimpShuffle").onclick = () => aimpToggleShuffle();
 $el("aimpPrev").onclick = () => musicStep(-1);
 $el("aimpPlay").onclick = () => aimpPlayToggle();
 $el("aimpStop").onclick = () => musicStopNow();
+musicPanelBindGrip($el("plGripW"), "w");
+musicPanelBindGrip($el("plGripH"), "h");
 $el("aimpNext").onclick = () => musicStep(1);
 $el("aimpRepeat").onclick = () => aimpCycleRepeat();
 const aimpCoverEl = $el("aimpCover");
