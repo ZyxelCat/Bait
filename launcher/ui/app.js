@@ -2559,8 +2559,15 @@ const miniRecEl = document.getElementById("miniRec");
 const miniVolEl = document.getElementById("miniVol");
 const miniVolValEl = document.getElementById("miniVolVal");
 
-const musicAudio = new Audio();
-musicAudio.preload = "none";
+// локальная музыка идёт через эквалайзер (Web Audio), а свободная (archive.org/ Audius)
+// молчит через Web Audio, если поток кросс-доменный без CORS. Поэтому для http(s)-треков
+// отдельный элемент напрямую в устройство, мимо эквалайзера.
+// musicAudio - тот элемент, который сейчас активен (его читают таймер и кнопки).
+const musicAudioEq = new Audio();
+musicAudioEq.preload = "none";
+const musicAudioDirect = new Audio();
+musicAudioDirect.preload = "none";
+let musicAudio = musicAudioEq;
 let musicVolume = 0.8;
 let musicSource = "free";
 let musicCur = null;
@@ -2616,7 +2623,9 @@ function mediaActiveSync(forceKind) {
 }
 
 function musicApplyVolume() {
-  musicAudio.volume = radioIsDucked() ? Math.min(musicVolume, RADIO_DUCK_VOLUME) : musicVolume;
+  const vol = radioIsDucked() ? Math.min(musicVolume, RADIO_DUCK_VOLUME) : musicVolume;
+  musicAudioEq.volume = vol;
+  musicAudioDirect.volume = vol;
   const pct = Math.round(musicVolume * 100);
   const v = document.getElementById("aimpVol");
   if (v) v.value = String(pct);
@@ -3783,10 +3792,19 @@ function musicResetTime() {
   if (tr) tr.textContent = "0:00";
 }
 
-musicAudio.addEventListener("timeupdate", musicPaintTime);
-musicAudio.addEventListener("loadedmetadata", musicPaintTime);
-musicAudio.addEventListener("durationchange", musicPaintTime);
-musicAudio.addEventListener("emptied", musicResetTime);
+for (const el of [musicAudioEq, musicAudioDirect]) {
+  el.addEventListener("timeupdate", musicPaintTime);
+  el.addEventListener("loadedmetadata", musicPaintTime);
+  el.addEventListener("durationchange", musicPaintTime);
+  el.addEventListener("emptied", musicResetTime);
+  el.addEventListener("ended", aimpOnEnded);
+  el.addEventListener("error", () => {
+    if (!musicCur || musicAudio !== el) return;
+    musicToast("Не удалось включить: " + (musicCur.title || "трек"), 2600);
+    musicPlaying = false;
+    aimpPaint();
+  });
+}
 
 function musicBindSeek(el) {
   if (!el) return;
@@ -3856,6 +3874,22 @@ function aimpPlayToggle() {
   if (s) s.focus();
 }
 
+// свободная музыка (http/https) играет отдельным элементом мимо эквалайзера:
+// через Web Audio кросс-доменный поток без CORS даёт тишину (время идёт, звука нет)
+function musicPickAudio(t) {
+  const cross = /^https?:/i.test(String((t && t.url) || ""));
+  const next = cross ? musicAudioDirect : musicAudioEq;
+  if (musicAudio === next) return musicAudio;
+  try {
+    musicAudio.pause();
+    musicAudio.removeAttribute("src");
+    musicAudio.load();
+  } catch (e) {}
+  musicAudio = next;
+  musicAudio.volume = radioIsDucked() ? Math.min(musicVolume, RADIO_DUCK_VOLUME) : musicVolume;
+  return musicAudio;
+}
+
 function musicPlayTrack(t) {
   if (!t || !t.url) return;
   if (radioPlaying) radioStopNow(false);
@@ -3878,6 +3912,7 @@ function musicPlayTrack(t) {
   }
   musicResetTime();
   try {
+    musicPickAudio(t);
     musicAudio.src = t.url;
     musicAudio.load();
     eqResume();
@@ -4340,14 +4375,6 @@ function musicOnEvent(ev) {
   }
 }
 
-musicAudio.addEventListener("ended", aimpOnEnded);
-musicAudio.addEventListener("error", () => {
-  if (!musicCur) return;
-  musicToast("Не удалось включить: " + (musicCur.title || "трек"), 2600);
-  musicPlaying = false;
-  aimpPaint();
-});
-
 function aimpInit() {
   aimpSkinInit();
   aimpSetPanels();
@@ -4487,7 +4514,7 @@ function eqSaveSoon() {
 
 function eqEnable() {
   eqEnsure(radioAudio);
-  eqEnsure(musicAudio);
+  eqEnsure(musicAudioEq);
   eqResume();
   eqApply();
 }
