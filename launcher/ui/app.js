@@ -191,7 +191,7 @@ function buildWeatherCardHtml(wo) {
   if (wo.sunset) right.push('<div class="wrow">' + wSvg(WSVG.sunset, false) + '<span>Закат ' + esc(String(wo.sunset)) + "</span></div>");
   const moon = wo.moon || {};
   if (moon.name) {
-    right.push('<div class="wrow">' + wMoonIcon(Number(moon.frac), !!moon.waxing) + "<span><b>Луна - " + esc(String(moon.name)) + "</b>" + (moon.illum != null ? ", освещённость " + Math.round(Number(moon.illum)) + "%" : "") + (moon.waxing ? ", растущая" : ", убывающая") + "</span></div>");
+    right.push('<div class="wrow">' + wMoonIcon(Number(moon.frac), !!moon.waxing) + "<span>Луна - " + esc(String(moon.name)) + (moon.illum != null ? ", освещённость " + Math.round(Number(moon.illum)) + "%" : "") + (moon.waxing ? ", растущая" : ", убывающая") + "</span></div>");
   }
   const storm = wo.storm || {};
   const stormOn = Number(storm.level) >= 1 || Number(storm.kp) >= 3;
