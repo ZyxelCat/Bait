@@ -230,7 +230,15 @@ async function main() {
   console.log("движок сейчас: " + (current || "неизвестно"));
   console.log("свежий релиз:  " + tag + " (" + (release.published_at || "") + ")");
   if (current === version) {
-    console.log("обновлять нечего.");
+    const remoteVer = String(((remoteManifest().parts || {})["engine-cpu"] || {}).version || "");
+    if (remoteVer === version) {
+      console.log("обновлять нечего.");
+      return;
+    }
+    console.log("в репозитории ещё " + (remoteVer || "неизвестно") + " - публикую манифест " + version);
+    if (DRY) return;
+    await publishManifest(version);
+    console.log("готово: движок " + version + " опубликован.");
     return;
   }
   if (Number(current.replace(/\D/g, "")) > Number(version.replace(/\D/g, ""))) {
@@ -296,6 +304,11 @@ async function main() {
     const name = path.basename(f.file);
     const old = oldAssets.find((a) => a.name === name);
     if (old) {
+      if (old.size === fs.statSync(f.file).size) {
+        // такой файл уже залит в релиз в прошлый раз (например, упала только публикация манифеста)
+        console.log("уже залит: " + name + " (" + human(old.size) + ")");
+        continue;
+      }
       // аналог --clobber: сначала удаляем прежний файл с тем же именем
       gh(["api", "-X", "DELETE", `repos/${REPO}/releases/assets/${old.id}`], { stdio: "ignore" });
     }
@@ -314,20 +327,51 @@ async function main() {
   fs.writeFileSync(COMPONENTS, JSON.stringify(manifest, null, 2) + "\n", "utf8");
   console.log("обновлён " + COMPONENTS);
 
-  // заливаем манифест в репозиторий через временный клон
-  const tmp = path.join(os.tmpdir(), "bait-manifest-" + Date.now());
-  console.log("обновляю components.json в " + REPO);
-  execFileSync("git", ["clone", "--depth", "1", `https://github.com/${REPO}.git`, tmp], { stdio: "ignore" });
-  fs.copyFileSync(COMPONENTS, path.join(tmp, "components.json"));
-  execFileSync("git", ["-C", tmp, "add", "components.json"], { stdio: "ignore" });
-  execFileSync(
-    "git",
-    ["-C", tmp, "-c", "user.name=zyxcat", "-c", "user.email=zyxcat@users.noreply.github.com", "commit", "-m", "engine " + version],
-    { stdio: "ignore" },
-  );
-  execFileSync("git", ["-C", tmp, "push", "origin", "HEAD:main"], { stdio: "ignore" });
-  fs.rmSync(tmp, { recursive: true, force: true });
+  // заливаем манифест в репозиторий (main защищён - только через PR)
+  await publishManifest(version);
   console.log("готово: движок " + version + " опубликован.");
+}
+
+// корневой components.json из main (фид, который качает установленный Байт)
+function remoteManifest() {
+  try {
+    const txt = execFileSync(
+      ghBin(),
+      ["api", `repos/${REPO}/contents/components.json`, "-H", "Accept: application/vnd.github.raw"],
+      { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+    );
+    return JSON.parse(String(txt));
+  } catch {
+    return {};
+  }
+}
+
+// публикация манифеста: ветка -> push -> PR -> squash merge (прямой push в main запрещён)
+async function publishManifest(version) {
+  const tmp = path.join(os.tmpdir(), "bait-manifest-" + Date.now());
+  const branch = "bait/engine-" + version;
+  const git = (list) => execFileSync("git", list, { encoding: "utf8", stdio: "pipe" });
+  console.log("обновляю components.json в " + REPO + " через PR");
+  git(["clone", "--depth", "1", `https://github.com/${REPO}.git`, tmp]);
+  git(["-C", tmp, "checkout", "-b", branch]);
+  fs.copyFileSync(COMPONENTS, path.join(tmp, "components.json"));
+  const launcherDir = path.join(tmp, "launcher");
+  if (fs.existsSync(launcherDir)) fs.copyFileSync(COMPONENTS, path.join(launcherDir, "components.json"));
+  git(["-C", tmp, "add", "components.json", "launcher/components.json"]);
+  git(["-C", tmp, "-c", "user.name=zyxcat", "-c", "user.email=zyxcat@users.noreply.github.com", "commit", "-m", "engine " + version]);
+  git(["-C", tmp, "push", "origin", branch]);
+  const prUrl = gh([
+    "pr", "create", "--repo", REPO, "--base", "main", "--head", branch,
+    "--title", "engine " + version + ": components.json (движок llama.cpp " + version + ")",
+    "--body", "Автообновление движка llama.cpp до " + version + ".",
+  ]);
+  console.log("PR: " + prUrl);
+  gh(["pr", "merge", branch, "--repo", REPO, "--squash", "--delete-branch"], { stdio: "ignore" });
+  fs.rmSync(tmp, { recursive: true, force: true });
+  // локальная копия корневого манифеста тоже обновляется, чтобы совпадать с main
+  try {
+    fs.copyFileSync(COMPONENTS, path.join(ROOT, "components.json"));
+  } catch {}
 }
 
 main().catch((e) => {
