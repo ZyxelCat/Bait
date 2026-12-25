@@ -3839,6 +3839,21 @@ function aimpSeekPct(pct) {
   musicPaintTime();
 }
 
+// где в списке лежит последний выбранный (игравший) трек: после «стоп» Play
+// должен включать его, а не первый трек списка
+function musicLastIndexIn(list) {
+  const last = musicLastTrack;
+  if (!Array.isArray(list) || !list.length || !last) return -1;
+  const lastKey = last.path ? mpKey(last.path) : "";
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (!t) continue;
+    if (lastKey && t.path && mpKey(t.path) === lastKey) return i;
+    if (last.id && t.id && String(t.id) === String(last.id)) return i;
+  }
+  return -1;
+}
+
 function aimpPlayToggle() {
   if (musicPlaying) {
     musicAudio.pause();
@@ -3867,14 +3882,14 @@ function aimpPlayToggle() {
   const vis = aimpPlVisible();
   if (musicSource === "local" && vis.length) {
     musicQueue = vis.slice();
-    musicIdx = 0;
+    musicIdx = Math.max(0, musicLastIndexIn(vis));
     aimpSuggest = null;
-    musicPlayTrack(musicQueue[0]);
+    musicPlayTrack(musicQueue[musicIdx]);
     return;
   }
   if (musicQueue.length) {
-    musicIdx = 0;
-    musicPlayTrack(musicQueue[0]);
+    musicIdx = Math.max(0, musicLastIndexIn(musicQueue));
+    musicPlayTrack(musicQueue[musicIdx]);
     return;
   }
   if (musicLastTrack && musicLastTrack.url) {
