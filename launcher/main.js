@@ -419,6 +419,8 @@ function loadSettings() {
     eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     playlists: [],
     playlistActive: "",
+    musicPanelW: 600,
+    musicPanelH: 0,
     autostart: false,
   };
   try {
@@ -1007,6 +1009,8 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
         }));
     }
     if (typeof patch.playlistActive === "string") settings.playlistActive = patch.playlistActive.slice(0, 40);
+    if (Number.isFinite(patch.musicPanelW)) settings.musicPanelW = Math.max(300, Math.min(1600, Math.round(patch.musicPanelW)));
+    if (Number.isFinite(patch.musicPanelH)) settings.musicPanelH = Math.max(0, Math.min(2000, Math.round(patch.musicPanelH)));
     if (typeof patch.autostart === "boolean") {
       settings.autostart = patch.autostart;
       applyAutostart();
@@ -1050,6 +1054,8 @@ function settingsPublic() {
     eqBands: Array.isArray(settings.eqBands) ? settings.eqBands : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     playlists: Array.isArray(settings.playlists) ? settings.playlists : [],
     playlistActive: settings.playlistActive || "",
+    musicPanelW: Number.isFinite(settings.musicPanelW) ? settings.musicPanelW : 600,
+    musicPanelH: Number.isFinite(settings.musicPanelH) ? settings.musicPanelH : 0,
     autostart: autostartEnabled(),
   };
 }
