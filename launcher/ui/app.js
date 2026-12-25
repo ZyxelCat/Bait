@@ -2557,6 +2557,7 @@ let musicShown = false;
 let localAll = [];
 let extraTracks = [];
 let hiddenTracks = [];
+let localOrder = [];
 let playlists = [];
 let plActive = "";
 let musicShuffle = false;
@@ -2566,6 +2567,8 @@ let aimpTrackCache = new Map();
 let aimpPlSearchQ = "";
 let aimpPlAdv = { title: "", artist: "", album: "" };
 let aimpPlSelPath = "";
+let aimpDragPath = "";
+let aimpDragAt = 0;
 let aimpPlSortBy = "default";
 let aimpPlSortDir = "asc";
 let aimpPlNumbersOn = true, aimpPlDurationsOn = true, aimpPlCounterOn = true;
@@ -2761,7 +2764,7 @@ function plSaveSoon() {
 }
 
 function aimpSaveTracks() {
-  try { window.bait.settingsSet({ extraTracks: extraTracks, hiddenTracks: hiddenTracks }); } catch (e) {}
+  try { window.bait.settingsSet({ extraTracks: extraTracks, hiddenTracks: hiddenTracks, localOrder: localOrder }); } catch (e) {}
 }
 
 // треки базового списка текущей вкладки (без фильтра и сортировки)
@@ -2779,16 +2782,36 @@ function aimpPlBase() {
     return out;
   }
   const hid = new Set(hiddenTracks.map(mpKey));
+  const raw = [];
   for (const arr of [localAll, extraTracks]) {
     for (const t of arr) {
       if (!t || !t.path) continue;
       const k = mpKey(t.path);
       if (hid.has(k) || seen.has(k)) continue;
       seen.add(k);
-      out.push(t);
+      raw.push(t);
     }
   }
-  return out;
+  if (!localOrder.length) return raw;
+  const byKey = new Map(raw.map((t) => [mpKey(t.path), t]));
+  const used = new Set();
+  const ordered = [];
+  for (const p of localOrder) {
+    const k = mpKey(p);
+    const t = byKey.get(k);
+    if (t && !used.has(k)) {
+      used.add(k);
+      ordered.push(t);
+    }
+  }
+  for (const t of raw) {
+    const k = mpKey(t.path);
+    if (!used.has(k)) {
+      used.add(k);
+      ordered.push(t);
+    }
+  }
+  return ordered;
 }
 
 function aimpPlSortVal(t, by) {
@@ -2849,6 +2872,66 @@ function aimpRowIsLast(t) {
   return !!(musicLastTrack.id && musicLastTrack.id === t.id);
 }
 
+// ---------- ручной порядок треков (перетаскивание строк) ----------
+function aimpReorderPaths(paths, dragPath, targetPath, before) {
+  const out = (paths || []).slice();
+  const kd = mpKey(dragPath);
+  const kt = mpKey(targetPath);
+  const from = out.findIndex((p) => mpKey(p) === kd);
+  if (from < 0) return null;
+  const moved = out.splice(from, 1)[0];
+  let to = out.findIndex((p) => mpKey(p) === kt);
+  if (to < 0) return null;
+  if (!before) to += 1;
+  out.splice(to, 0, moved);
+  return out;
+}
+
+function aimpClearDropMarks() {
+  const box = document.getElementById("plPlaylist");
+  if (!box) return;
+  for (const el of Array.from(box.querySelectorAll(".pl-drop-top,.pl-drop-bottom,.pl-dragging"))) {
+    el.classList.remove("pl-drop-top", "pl-drop-bottom", "pl-dragging");
+  }
+}
+
+function aimpPlMove(dragPath, targetPath, before) {
+  const kd = mpKey(dragPath);
+  const kt = mpKey(targetPath);
+  if (!kd || !kt || kd === kt) return;
+  // ручной порядок имеет смысл только без сортировки - сбрасываем её
+  if (aimpPlSortBy && aimpPlSortBy !== "default") {
+    aimpPlSortBy = "default";
+    aimpPlSortDir = "asc";
+    try { window.bait.settingsSet({ plSortBy: "default", plSortDir: "asc" }); } catch (e) {}
+    musicToast("Сортировка сброшена - порядок снова ручной", 1800);
+  }
+  const cur = plActiveObj();
+  if (cur) {
+    const next = aimpReorderPaths(cur.tracks, dragPath, targetPath, before);
+    if (!next) return;
+    cur.tracks = next;
+  } else {
+    const base = aimpPlBase();
+    const next = aimpReorderPaths(base.map((t) => t.path), dragPath, targetPath, before);
+    if (!next) return;
+    localOrder = next;
+    aimpSaveTracks();
+  }
+  plSaveSoon();
+  aimpSuggest = null;
+  aimpPlSelPath = dragPath;
+  aimpPlRender();
+  if (musicQueue.length) {
+    const vis = aimpPlVisible();
+    if (vis.length) {
+      const curTrack = musicCur;
+      musicQueue = vis.slice();
+      musicIdx = curTrack ? vis.findIndex((t) => aimpRowIsCurrent(t)) : -1;
+    }
+  }
+}
+
 function aimpPlRender() {
   const box = document.getElementById("plPlaylist");
   if (!box) return;
@@ -2862,6 +2945,50 @@ function aimpPlRender() {
     if (aimpRowIsCurrent(t)) row.classList.add("pl-current");
     else if (aimpRowIsLast(t)) row.classList.add("pl-last");
     if (aimpPlSelPath && t.path && mpKey(t.path) === mpKey(aimpPlSelPath)) row.classList.add("pl-selected");
+    if (t.path) {
+      row.draggable = true;
+      row.dataset.path = t.path;
+      row.addEventListener("dragstart", (e) => {
+        aimpDragPath = t.path;
+        try {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", t.path);
+        } catch (er) {}
+        row.classList.add("pl-dragging");
+      });
+      row.addEventListener("dragend", () => {
+        aimpDragPath = "";
+        aimpDragAt = Date.now();
+        aimpClearDropMarks();
+      });
+      row.addEventListener("dragover", (e) => {
+        if (!aimpDragPath || mpKey(aimpDragPath) === mpKey(t.path)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try { e.dataTransfer.dropEffect = "move"; } catch (er) {}
+        const r = row.getBoundingClientRect();
+        const top = e.clientY < r.top + r.height / 2;
+        for (const el of Array.from(box.querySelectorAll(".pl-drop-top,.pl-drop-bottom"))) {
+          el.classList.remove("pl-drop-top", "pl-drop-bottom");
+        }
+        row.classList.add(top ? "pl-drop-top" : "pl-drop-bottom");
+      });
+      row.addEventListener("dragleave", () => {
+        row.classList.remove("pl-drop-top", "pl-drop-bottom");
+      });
+      row.addEventListener("drop", (e) => {
+        if (!aimpDragPath) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = row.getBoundingClientRect();
+        const before = e.clientY < r.top + r.height / 2;
+        const drag = aimpDragPath;
+        aimpDragPath = "";
+        aimpDragAt = Date.now();
+        aimpClearDropMarks();
+        if (mpKey(drag) !== mpKey(t.path)) aimpPlMove(drag, t.path, before);
+      });
+    }
     if (aimpPlNumbersOn) {
       const num = document.createElement("span");
       num.className = "pl-num";
@@ -2878,7 +3005,7 @@ function aimpPlRender() {
       dur.textContent = musicDurText(t);
       row.appendChild(dur);
     }
-    row.onclick = () => aimpPlRowClick(list, i);
+    row.onclick = () => { if (Date.now() - aimpDragAt < 300) return; aimpPlRowClick(list, i); };
     row.ondblclick = () => { if (!aimpPlClickPlay) aimpPlRowClick(list, i, true); };
     frag.appendChild(row);
   }
@@ -3209,6 +3336,7 @@ function aimpPlRemoveSel() {
     cur.tracks = cur.tracks.filter((x) => mpKey(x) !== k);
   } else {
     extraTracks = extraTracks.filter((x) => x && mpKey(x.path) !== k);
+    localOrder = localOrder.filter((x) => mpKey(x) !== k);
     if (localAll.some((x) => x && mpKey(x.path) === k) && !hiddenTracks.some((x) => mpKey(x) === k)) hiddenTracks.push(p);
   }
   aimpPlSelPath = "";
@@ -3232,6 +3360,7 @@ function aimpPlClear() {
         if (!hiddenTracks.some((x) => mpKey(x) === k)) hiddenTracks.push(t.path);
       }
       extraTracks = [];
+      localOrder = [];
     }
     aimpPlSelPath = "";
     aimpSuggest = null;
@@ -4061,6 +4190,7 @@ async function musicLoadState() {
       if (!plActiveObj()) plActive = "";
       extraTracks = Array.isArray(s.extraTracks) ? s.extraTracks.filter((t) => t && t.path) : [];
       hiddenTracks = Array.isArray(s.hiddenTracks) ? s.hiddenTracks.filter((p) => typeof p === "string") : [];
+      localOrder = Array.isArray(s.localOrder) ? s.localOrder.filter((p) => typeof p === "string") : [];
       for (const t of extraTracks) aimpCacheTrack(t);
       if (typeof s.plClickPlay === "boolean") aimpPlClickPlay = s.plClickPlay;
       if (typeof s.plRememberLast === "boolean") aimpPlRememberLast = s.plRememberLast;
