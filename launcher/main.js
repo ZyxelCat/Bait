@@ -19,6 +19,7 @@ const updates = require("./updates");
 const radio = require("./radio");
 const songs = require("./songs");
 const alarms = require("./alarms");
+const weather = require("./tools/weather");
 const files = require("./files");
 // музыка: индекс своей папки лежит рядом с настройками (в установленном Байте — data)
 const music = songs.create({ dataDir: path.dirname(config.settingsPath) });
@@ -694,11 +695,58 @@ ipcMain.handle("bait:attach-open", async (_e, p) => {
 ipcMain.on("bait:chat", async (e, text, attach) => {
   const clean = String(text || "").trim();
   const attachList = (Array.isArray(attach) ? attach : attach ? [attach] : []).filter((p) => p && fs.existsSync(p));
-  if ((!clean && !attachList.length) || busy) return;
+  if (!clean && !attachList.length) return;
 
   // приложен файл — работаем с документом, модель для этого не нужна
   if (attachList.length) {
+    if (busy) {
+      sendChat(e, { type: "error", text: "подожди, я ещё отвечаю", side: true, userText: clean });
+      return;
+    }
     await answerFile(e, attachList, clean);
+    return;
+  }
+
+  // погода — без модели и без ожидания движка/других ответов: отвечает всегда,
+  // даже если я ещё отвечаю на предыдущее сообщение
+  const wctx = { dataRoot: config.dataRoot };
+  const wAsk = weather.isWeatherQuestion(clean);
+  const wCityAnswer = !wAsk && weather.awaitingCity(wctx) && weather.isCityAnswer(clean);
+  if (wAsk || wCityAnswer) {
+    let city = "";
+    if (wAsk) city = weather.cityFromText(clean) || weather.lastCity(wctx);
+    else city = weather.cityFromText(clean) || clean;
+    let wAnswer = city ? await weather.run({ city, query: clean }, wctx) : weather.askCity(wctx);
+    if (wAnswer && /^не нашёл город/.test(wAnswer)) {
+      if (wAsk) wAnswer = weather.askCity(wctx);
+      else wAnswer = "";
+    }
+    if (wAnswer) {
+      const side = busy; // ответ вне очереди, пока идёт другой ответ
+      if (side) {
+        sendChat(e, { type: "user", text: clean, side: true });
+        sendChat(e, { type: "final", text: wAnswer, side: true });
+        return;
+      }
+      sendChat(e, { type: "user", text: clean });
+      history.push({ role: "user", content: clean });
+      sessions.noteUser(clean);
+      sendChat(e, { type: "final", text: wAnswer });
+      history.push({ role: "assistant", content: wAnswer });
+      sessions.setHistory(history);
+      sendChat(e, { type: "done" });
+      if (settings.voiceOn) {
+        sendChat(e, { type: "speak_end" });
+        voice.stopSpeak();
+        voice.speak({ ...config, ...settings }, cleanVoiceText(wAnswer), (ev) => sendChat(e, ev));
+      }
+      return;
+    }
+  }
+
+  // я ещё отвечаю на предыдущее сообщение — говорим об этом, а не молчим
+  if (busy) {
+    sendChat(e, { type: "error", text: "подожди, я ещё отвечаю", side: true, userText: clean });
     return;
   }
 

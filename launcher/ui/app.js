@@ -595,7 +595,7 @@ function addFileButtons(el, file) {
 
 function send() {
   const text = inputEl.value.trim();
-  if ((!text && !attachFiles.length) || busy) return;
+  if (!text && !attachFiles.length) return;
   rememberSent(text);
   lastSentText = text;
   inputEl.value = "";
@@ -647,6 +647,14 @@ window.bait.onChat((ev) => {
     return;
   }
   if (ev.type === "error") {
+    // ответ вне очереди (погода и т.п. при занятом чате) - не трогаем идущий ответ
+    if (ev.side) {
+      const sideErr = addMsg("bot", "Ошибка: " + ev.text);
+      sideErr.classList.add("err");
+      if (ev.userText && !inputEl.value.trim()) setInputText(ev.userText);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return;
+    }
     // движок ещё грузится: сообщение не ушло - возвращаем текст в поле ввода
     if (ev.code === "not-ready" && lastSentText) {
       if (!inputEl.value.trim()) setInputText(lastSentText);
@@ -659,6 +667,15 @@ window.bait.onChat((ev) => {
     return;
   }
   if (ev.type === "final") {
+    // ответ вне очереди (погода при занятом чате): отдельное сообщение, идущий ответ не трогаем
+    if (ev.side) {
+      const sideEl = addMsg("bot", "");
+      const spSide = weatherSplit(ev.text || "");
+      sideEl.innerHTML = (spSide.data ? buildWeatherCardHtml(spSide.data) + "\n" : "") + mdRender(fixNewsMarkdown(spSide.text));
+      addSpeakBtn(sideEl, ev.text || "");
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return;
+    }
     // ответ пришёл только готовым текстом (без потока) - создаём новое сообщение,
     // иначе он затрёт предыдущий ответ
     if (!botEl) {
