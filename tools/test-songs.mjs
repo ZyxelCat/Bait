@@ -1,10 +1,11 @@
 import { createRequire } from "module";
+import { fileURLToPath } from "url";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import http from "http";
 const require = createRequire(import.meta.url);
-const songs = require("/tmp/wt-songs/launcher/songs.js");
+const songs = require(fileURLToPath(new URL("../launcher/songs.js", import.meta.url)));
 
 let pass = 0, fail = 0;
 const chk = (n, c, x) => { if (c) pass++; else fail++; console.log((c ? "PASS" : "FAIL") + " " + n + (x ? " | " + String(x).slice(0, 55) : "")); };
