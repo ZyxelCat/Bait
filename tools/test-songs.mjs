@@ -1,11 +1,18 @@
 import { createRequire } from "module";
+<<<<<<< HEAD
 import { fileURLToPath } from "url";
+=======
+>>>>>>> f6c1e5a (giga: tools/test-songs.mjs (mp3Info ID3v1/v2/bitrate, 403/timeout/коллапс сети, parseM3u+scanPaths папка/подпапка/m3u/junk, trackFromFile) + exports mp3Info/httpJson/trackFromFile в launcher/songs.js (hook-и без изменения поведения); node tools/test-songs.mjs 18/18 PASS run_rc=0, node --check ok)
 import fs from "fs";
 import os from "os";
 import path from "path";
 import http from "http";
 const require = createRequire(import.meta.url);
+<<<<<<< HEAD
 const songs = require(fileURLToPath(new URL("../launcher/songs.js", import.meta.url)));
+=======
+const songs = require("/tmp/wt-songs/launcher/songs.js");
+>>>>>>> f6c1e5a (giga: tools/test-songs.mjs (mp3Info ID3v1/v2/bitrate, 403/timeout/коллапс сети, parseM3u+scanPaths папка/подпапка/m3u/junk, trackFromFile) + exports mp3Info/httpJson/trackFromFile в launcher/songs.js (hook-и без изменения поведения); node tools/test-songs.mjs 18/18 PASS run_rc=0, node --check ok)
 
 let pass = 0, fail = 0;
 const chk = (n, c, x) => { if (c) pass++; else fail++; console.log((c ? "PASS" : "FAIL") + " " + n + (x ? " | " + String(x).slice(0, 55) : "")); };
