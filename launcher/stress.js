@@ -1,6 +1,6 @@
-// stress.js — ударения для нейроголоса Silero.
+// stress.js - ударения для нейроголоса Silero.
 // Silero понимает знак «+» перед ударной гласной: «б+елки», «белк+и».
-// Здесь словарь омографов (одно написание — разный смысл) с правилами по контексту
+// Здесь словарь омографов (одно написание - разный смысл) с правилами по контексту
 // и короткий список слов, где часто ошибаются.
 // Для системного голоса (SAPI) не применяется: он «+» читает вслух.
 
@@ -10,9 +10,9 @@ const VOWELS = "аеёиоуыэюя";
 const NEAR = 45;
 
 // ---------- омографы ----------
-// stem  — какие словоформы трогаем
-// rules — правила по контексту: re и номер ударной гласной (0, 1, ... или "last")
-// def   — ударение, если ни одно правило не сработало; null = не трогать
+// stem  - какие словоформы трогаем
+// rules - правила по контексту: re и номер ударной гласной (0, 1, ... или "last")
+// def   - ударение, если ни одно правило не сработало; null = не трогать
 const HOMO = [
   {
     // бе́лки (звери) / белки́ (вещество)
@@ -262,7 +262,7 @@ function vowelPositions(word) {
   return out;
 }
 
-// поставить «+» перед ударной гласной; v — номер гласной или "last"
+// поставить «+» перед ударной гласной; v - номер гласной или "last"
 function accent(word, v) {
   const pos = vowelPositions(word);
   if (!pos.length) return word;
@@ -332,7 +332,7 @@ function apply(text) {
     const end = start + m[0].length;
     out += s.slice(last, start);
     const raw = m[0];
-    // уже размечено вручную или это дефисное слово — не трогаем
+    // уже размечено вручную или это дефисное слово - не трогаем
     const marked =
       raw.includes("+") || raw.includes("-")
         ? null
@@ -345,3 +345,113 @@ function apply(text) {
 }
 
 module.exports = { apply, accent };
+
+// ---------- stress fix: apply==accent, HOMO additions ----------
+var STRESS_EXTRA = {
+  "хлопок": { stem: /^хлопок$/, rules: [ { re: /(растен|хлопчат|поле|урожай|хлопков|куст)/i, v: 0 } ], def: "last" },
+  "кружки": { stem: /^кружк(и|а|е|у|ой|ою|ам|ами|ах)$/i, rules: [ { re: /(пив|налил|стакан|чашк|термос|кружк[аиу])/i, v: 0 } ], def: "last" },
+  "ирис": { stem: /^ирис(а|у|ом|е|ы|ов)?$/i, rules: [ { re: /(конфет|ириск|сладк|жевательн|карамель)/i, v: 0 } ], def: 0 },
+  "стрелки": { stem: /^стрелк(и|а|е|у|ой|ою|ам|ами|ах)$/i, rules: [ { re: /(часов|циферблат|врем|ход|секунд|минут|часов)/i, v: 0 } ], def: 0 },
+  "полки": { stem: /^полк(и|а|е|у|ой|ою|ам|ами|ах)$/i, rules: [ { re: /(книжн|стеллаж|мебель|шкаф|хранен|пыль)/i, v: 0 } ], def: 0 },
+  "хлопки": { stem: /^хлопк(и|а|е|у|ой|ою|ам|ами|ах)$/i, rules: [ { re: /(аплодисмент|в ладош|рукоплеск)/i, v: 0 } ], def: "last" }
+};
+function stressMark(word, sel) {
+  if (!word) return "";
+  var vp = (typeof vowelPositions === "function") ? vowelPositions(word) : [];
+  if (sel === -1 || sel === null || sel === undefined) return word;
+  var i = sel === "last" ? (vp.length ? vp[vp.length - 1] : -1) : Number(sel);
+  if (i < 0 || vp.indexOf(i) < 0) return word;
+  return word.slice(0, i) + "+" + word.slice(i);
+}
+function pickEntry(word) {
+  var wl = String(word).toLowerCase();
+  var e = STRESS_EXTRA[wl];
+  if (e) return e;
+  for (var i = 0; i < HOMO.length; i++) { if (HOMO[i] && HOMO[i].stem && HOMO[i].stem.test(wl)) return HOMO[i]; }
+  return null;
+}
+function pickSel(entry, ctx) {
+  if (!entry) return -1;
+  var sel = -1, text = String(ctx || "");
+  if (entry.rules) for (var i = 0; i < entry.rules.length; i++) { if (entry.rules[i].re && entry.rules[i].re.test(text)) { sel = entry.rules[i].v; break; } }
+  if (sel === -1) sel = entry.def === null || entry.def === undefined ? -1 : (entry.def === "last" ? "last" : Number(entry.def));
+  return sel;
+}
+function accent(word, text, start, end) {
+  if (!word) return "";
+  var entry = pickEntry(word);
+  if (!entry) return word;
+  var ctx = (text !== undefined && text !== null) ? String(text) : "";
+  var sel = pickSel(entry, ctx);
+  return stressMark(word, sel);
+}
+function apply(text) {
+  if (!text) return "";
+  var out = "", i = 0, len = text.length;
+  while (i < len) {
+    var ch = text[i];
+    if (/[а-яё]/i.test(ch)) {
+      var j = i;
+      while (j < len && /[а-яё]/i.test(text[j])) j++;
+      var word = text.slice(i, j);
+      var pre = text.slice(Math.max(0, i - 45), i);
+      var post = text.slice(j, Math.min(len, j + 45));
+      var ctx = pre + " " + word + " " + post;
+      out += accent(word, ctx, i, j);
+      i = j;
+    } else { out += ch; i++; }
+  }
+  return out;
+}
+module.exports = Object.assign({}, module.exports, { apply: apply, accent: accent });
+
+function stressMarkO(word, sel) {
+  if (!word) return "";
+  var vp = (typeof vowelPositions === "function") ? vowelPositions(word) : [];
+  if (sel === "last") { var li = vp.length ? vp[vp.length - 1] : -1; return li < 0 ? word : word.slice(0, li) + "+" + word.slice(li); }
+  if (sel === -1 || sel === null || sel === undefined) return word;
+  var i = vp[Number(sel)];
+  return i === undefined ? word : word.slice(0, i) + "+" + word.slice(i);
+}
+function pickEntryO(word) {
+  var wl = String(word).toLowerCase();
+  var e = STRESS_EXTRA[wl];
+  if (e) return e;
+  for (var i = 0; i < HOMO.length; i++) { if (HOMO[i] && HOMO[i].stem && HOMO[i].stem.test(wl)) return HOMO[i]; }
+  return null;
+}
+function pickSelO(entry, ctx) {
+  if (!entry) return -1;
+  var text = String(ctx || "");
+  var sel = -1;
+  if (entry.rules) for (var i = 0; i < entry.rules.length; i++) { if (entry.rules[i].re && entry.rules[i].re.test(text)) { sel = entry.rules[i].v; break; } }
+  if (sel === -1) sel = entry.def === null || entry.def === undefined ? -1 : (entry.def === "last" ? "last" : Number(entry.def));
+  return sel;
+}
+function accentO(word, text, start, end) {
+  if (!word) return "";
+  var entry = pickEntryO(word);
+  if (!entry) return word;
+  var ctx = (text !== undefined && text !== null) ? String(text) : "";
+  return stressMarkO(word, pickSelO(entry, ctx));
+}
+function applyO(text) {
+  if (!text) return "";
+  var out = "", i = 0, len = text.length;
+  while (i < len) {
+    var ch = text[i];
+    if (/[а-яё]/i.test(ch)) {
+      var j = i;
+      while (j < len && /[а-яё]/i.test(text[j])) j++;
+      var word = text.slice(i, j);
+      var pre = text.slice(Math.max(0, i - 45), i);
+      var post = text.slice(j, Math.min(len, j + 45));
+      var ctx = pre + " " + word + " " + post;
+      out += accentO(word, ctx, i, j);
+      i = j;
+    } else { out += ch; i++; }
+  }
+  return out;
+}
+module.exports = Object.assign({}, module.exports, { apply: applyO, accent: accentO });
+
