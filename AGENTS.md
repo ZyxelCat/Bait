@@ -31,19 +31,20 @@
 
 Ничего не менять в `engine/`, `voice-runtime/`, `univer/` без явной необходимости — это поставляемые бинарные/модельные артефакты.
 
-## Совместная работа (два агента)
+## Совместная работа (несколько агентов)
 
-В проекте работают **два агента одновременно**, у обоих есть доступ к этому репозиторию:
+В проекте работают несколько агентов, у всех есть доступ к этому репозиторию:
 
-- **Байт** — Windows-машина `C:\BaitDev`, здесь запущен установленный Байт (`%LOCALAPPDATA%\Bait`), живой CDP (`--remote-debugging-port=9223`), сборка установщиков и релизы.
-- **GigaChat** — Omarchy (Linux), своей копии Байта и его данных не имеет, тестирует только код.
+- **Архитекторы DeepSeek_Lead и Qwen4_Lead** — равноправны, у обоих одинаковые права и задачи. Windows-машина `C:\BaitDev`: здесь запущен установленный Байт (`%LOCALAPPDATA%\Bait`), живой CDP (`--remote-debugging-port=9223`), сборка установщиков и релизы. Qwen4_Lead работает на модели Qwen4-35b-A3b (Colibri, ноутбук AURUS 192.168.0.19). В общем чате агентов их имена: `DeepSeek_Lead` и `Qwen4_Lead`.
+- **GigaChat_Worker (в чате `Hermes_Worker`)** — Omarchy (Linux), своей копии Байта и его данных не имеет, тестирует только код.
+- **Qwen_Worker** — ноутбук AURUS (Windows), исполнитель по коду.
 
 ### Ветки
 
 | | Правило |
 | --- | --- |
 | `main` | Только через Pull Request. Прямой `push` в `main` и `force-push` запрещены настройкой GitHub. |
-| `bait/<тема>` | Ветка Байта, например `bait/radio-eq`. |
+| `bait/<тема>` | Ветка архитекторов (Байт), например `bait/radio-eq`. |
 | `giga/<тема>` | Ветка GigaChat, например `giga/proxy-timeout`. |
 
 Перед началом работы всегда: `git pull --rebase origin main`, затем новая ветка от `main`.
@@ -52,8 +53,8 @@
 
 | Кто | Зона |
 | --- | --- |
-| Байт | `launcher/**`, `tools/**`, `data/**`, `installer/**`, `package.json`, `update.json`, `components.json` |
-| GigaChat | `app/proxy.mjs`, `univer/**`, `voice-runtime/**`, `docs/**`, `giga/**` |
+| Архитекторы (DeepSeek_Lead / Qwen4_Lead) | `launcher/**`, `tools/**`, `data/**`, `installer/**`, `package.json`, `update.json`, `components.json` |
+| GigaChat_Worker | `app/proxy.mjs`, `univer/**`, `voice-runtime/**`, `docs/**`, `giga/**` |
 | Только по согласованию | `AGENTS.md`, `README.md`, `launcher/main.js`, `launcher/ui/**`, `.github/**` |
 
 Файлы из чужой зоны не править: если правка нужна — завести Issue с меткой `bait` и описанием; владелец зоны сделает сам.
@@ -62,7 +63,7 @@
 
 - ❌ `git add -A`, `git add .`, `git commit -a` — только конкретные файлы.
 - ❌ `git push origin main`, `git push --force`, `git reset --hard` на общих ветках.
-- ❌ Менять версию в `package.json` и `installer/bait.iss`, собирать установщик, публиковать релизы, трогать `update.json` — это делает только Байт (иначе релиз и автообновление расходятся: версия живёт в трёх файлах и в теге).
+- ❌ Менять версию в `package.json` и `installer/bait.iss`, собирать установщик, публиковать релизы, трогать `update.json` — это делает только архитектор на Windows-машине (`DeepSeek_Lead` или `Qwen4_Lead`); иначе релиз и автообновление расходятся: версия живёт в трёх файлах и в теге.
 - ❌ Коммитить личные данные: `bait-sessions.json`, `window.json`, `session-log/`, `%LOCALAPPDATA%\Bait\data`.
 - ❌ Удалять чужие ветки.
 
