@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process"
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..")
 const normRel = (r) => String(r).replace(/\\/g, '/').trim();
+const inIgnore = (rel, name) => { const n = normRel(rel || ""); const keys = [...IGNORE_DIRS]; for (const k of keys) { if (n === k || n.startsWith(k + "/")) return true; if (k.indexOf("/") < 0 && (name === k || n.split("/").includes(k))) return true; } return false; };
 const MARK_LINE = /^(<{7}|={7}|>{7})/
 const MARK_SYM = ["<<<<<<<", "=======", ">>>>>>>"]
 const DOC_EXTS = [".md", ".mjs", ".mdx"]
@@ -61,8 +62,8 @@ function docsMdFiles(d) {
   for (const e of readdirSync(d, { withFileTypes: true })) {
     const f = join(d, e.name)
     if (e.isDirectory()) {
-      if (e.name.startsWith(".") || IGNORE_DIRS.has(e.name)) continue
-      out.push(...docsMdFiles(f))
+      if (e.name.startsWith(".") || inIgnore(rel, e.name)) continue
+out.push(...docsMdFiles(f))
     } else if (e.isFile() && e.name.endsWith(".md")) out.push(f)
   }
   return out
@@ -93,8 +94,8 @@ function checkLinksRc() {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const f2 = join(d, e.name)
       if (e.isDirectory()) {
-        if (e.name.startsWith(".") || IGNORE_DIRS.has(e.name)) continue
-        walkL(f2)
+        if (e.name.startsWith(".") || inIgnore(rel, e.name)) continue
+walkL(f2)
         continue
       }
       if (!e.isFile() || !(e.name.endsWith(".md") || e.name.endsWith(".mdx"))) continue
@@ -120,8 +121,8 @@ function walk(dir) {
     const rel = relative(ROOT, full)
     const relU = rel.split(/[\\/]+/).join("/")  // #48 Windows: giga\check-docs.mjs -> giga/check-docs.mjs (DeepSeek 13:31: фикс, подтверждённый по origin)
     if (entry.isDirectory()) {
-      if (IGNORE_DIRS.has(rel) || entry.name.startsWith(".")) continue
-      walk(full)
+      if (entry.name.startsWith(".") || inIgnore(rel, entry.name)) continue
+walk(full)
       continue
     }
     if (!DOC_EXTS.includes(extname(entry.name))) continue
