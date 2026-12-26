@@ -672,6 +672,9 @@ module.exports = {
   dice,
   norm,
   AUDIO_EXT,
+  mp3Info,
+  httpJson,
+  trackFromFile,
 };
 
 
