@@ -1,5 +1,5 @@
-// alarms.js — будильники и напоминания Байта.
-// Будильник: время + дни недели (без дня — каждый день).
+// alarms.js - будильники и напоминания Байта.
+// Будильник: время + дни недели (без дня - каждый день).
 // Напоминание: конкретная дата/время или «через N минут».
 const fs = require("fs");
 const path = require("path");
@@ -144,7 +144,7 @@ function parseTime(t) {
     }
   }
   if (h === null) {
-    // «в 6 30» — два числа подряд (минуты двумя цифрами)
+    // «в 6 30» - два числа подряд (минуты двумя цифрами)
     mm = t.match(/(?:^|\s)(\d{1,2})\s+(\d{2})(?=\s|$)/);
     if (mm) {
       h = +mm[1];
@@ -277,12 +277,12 @@ function parseCommand(text) {
   const isAlarm = /(будильник|разбуди|побудк|подъем)/.test(t);
   const isRemind = /(напомн|напомин)/.test(t);
   if (!isAlarm && !isRemind) return null;
-  // «напомни проверить будильник» — это напоминание, а не будильник:
+  // «напомни проверить будильник» - это напоминание, а не будильник:
   // будильником считаем только явную просьбу (разбуди/поставь будильник/будильник на …)
   const alarmVerb = /(разбуди|побудк|подъем|поставь\s+будильник|заведи\s+будильник|создай\s+будильник|будильник\s+на)/.test(t);
   const wantAlarm = isAlarm && !(isRemind && !alarmVerb);
 
-  // вопросы-инструкции не выполняем; «какие будильники?» — можно
+  // вопросы-инструкции не выполняем; «какие будильники?» - можно
   if (/(^|\s)(как|почему|зачем|можно ли|что такое|расскажи|объясни)(\s|$)/.test(t)) return null;
 
   // выключить звонящий будильник
@@ -295,7 +295,7 @@ function parseCommand(text) {
     if (all) return { action: "delete", kind, all: true };
     const time = parseTime(t);
     if (time) return { action: "delete", kind, time: pad2(time.h) + ":" + pad2(time.m) };
-    // «убери будильник», «отмени последний будильник» — удаляем последний поставленный
+    // «убери будильник», «отмени последний будильник» - удаляем последний поставленный
     return { action: "delete", kind, last: true };
   }
 
@@ -315,7 +315,7 @@ function parseCommand(text) {
       kind: "alarm",
       time: pad2(time.h) + ":" + pad2(time.m),
       days: days || [],
-      // без дня недели — один раз (на ближайшее время), повтор только если попросили
+      // без дня недели - один раз (на ближайшее время), повтор только если попросили
       recurring: days !== null,
     };
   }
@@ -441,7 +441,7 @@ function create(opts) {
         continue;
       }
       if (a.kind === "alarm") {
-        // одноразовый будильник: наступило время — звеним и удаляем
+        // одноразовый будильник: наступило время - звеним и удаляем
         if (a.at) {
           if (now.getTime() >= a.at) {
             fired.push({ ...a, once: true });
@@ -502,9 +502,9 @@ function describe(a) {
   if (!a) return "";
   if (a.kind === "alarm") {
     if (a.at) return whenText(a.at) + " (один раз)";
-    return timeText(a.time) + " — " + daysText(a.days);
+    return timeText(a.time) + " - " + daysText(a.days);
   }
-  return dateText(a.at) + (a.label ? " — " + a.label : "");
+  return dateText(a.at) + (a.label ? " - " + a.label : "");
 }
 
 module.exports = {
@@ -517,3 +517,101 @@ module.exports = {
   whenText,
   DAY_NAMES,
 };
+
+function parseTimeA(t) {
+  if (!t) return null;
+  const s = String(t).toLowerCase().replace(/ё/g, "е").replace(/[!?.,;:…«»"']+/g, " ");
+  if (/полдень|в полдень/.test(s)) return { h: 12, m: 0 };
+  if (/полночь|в полночь/.test(s)) return { h: 0, m: 0 };
+  let m = s.match(/(\d{1,2})\s*[:.]\s*(\d{1,2})/);
+  if (m) return { h: pmodA(m[1]), m: Math.min(59, Number(m[2])) };
+  let hh = null, mm = 0;
+  const hm = s.match(/(\d{1,2})\s*(часов|час|ч|утра|дня|вечера|ночи)/);
+  if (hm) hh = Number(hm[1]);
+  const mmM = s.match(/(\d{1,2})\s*(минут|мин|минуту|минуты)/);
+  if (mmM) mm = Math.min(59, Number(mmM[1]));
+  if (hh == null) { const d = s.match(/(?:^|\s)(\d{1,2})(?:\s|$)/); if (d) hh = Number(d[1]); }
+  if (hh == null) return null;
+  if (/вечер/.test(s) && hh <= 11) hh += 12;
+  if (/утр/.test(s) && hh > 12) hh -= 12;
+  return { h: pmodA(hh), m: mm };
+}
+function pmodA(n) { return Math.max(0, Math.min(23, Number(n) || 0)); }
+function parseInA(t, now) {
+  const s = String(t || "").toLowerCase().replace(/ё/g, "е");
+  if (!/через/.test(s)) return null;
+  const base = new Date((now || new Date()).getTime());
+  let sec = 0;
+  const reH = new RegExp("(\\\\d+)[\\\\s]*(час|ч|часа|часов)", "g");
+  const reM = new RegExp("(\\\\d+)[\\\\s]*(минут|мин|минуту|минуты)", "g");
+  for (const m of s.matchAll(reH)) sec += Number(m[1]) * 3600;
+  for (const m of s.matchAll(reM)) sec += Number(m[1]) * 60;
+  if (sec === 0) {
+    const byHour = s.match(/через[\\s]+(один|два|три|четыре|пять|шесть|семь|восемь|девять|десять|пятнадцать|двадцать|тридцать|сорок|пятьдесят|полтора)[\\s]+(час|часа|часов)/);
+    if (byHour) { const w = ["один","два","три","четыре","пять","шесть","семь","восемь","девять","десять","пятнадцать","двадцать","тридцать","сорок","пятьдесят","полтора"].indexOf(byHour[1]); const vals = [1,2,3,4,5,6,7,8,9,10,15,20,30,40,50,1.5]; sec = Math.round((vals[w] >= 0 ? vals[w] : 1) * 3600); }
+    const byMin = s.match(/через[\\s]+(один|два|три|четыре|пять|шесть|семь|восемь|девять|десять|пятнадцать|двадцать|тридцать|сорок|пятьдесят)[\\s]+(минут|мин)/);
+    if (byMin && sec === 0) { const w = ["один","два","три","четыре","пять","шесть","семь","восемь","девять","десять","пятнадцать","двадцать","тридцать","сорок","пятьдесят"].indexOf(byMin[1]); const vals = [1,2,3,4,5,6,7,8,9,10,15,20,30,40,50]; if (w >= 0) sec = vals[w] * 60; }
+    if (sec === 0 && /через[\\s]+час/.test(s)) sec = 3600;
+    if (sec === 0) return null;
+  }
+  return new Date(base.getTime() + sec * 1000);
+}
+function parseDaysA(t) {
+  const s = String(t || "").toLowerCase();
+  if (/(каждый|кажд|ежедневн|все дни|любой день)/.test(s) && /день|дн/.test(s)) return [0,1,2,3,4,5,6];
+  if (/по будн|в будни|будние|рабочие/.test(s)) return [1,2,3,4,5];
+  if (/по выходн|в выходные|выходные/.test(s)) return [0,6];
+  const map = { понедельник: 1, вторник: 2, среда: 3, четверг: 4, пятница: 5, суббота: 6, воскресенье: 0 };
+  for (const k of Object.keys(map)) if (new RegExp("\\\\b" + k).test(s)) return [map[k]];
+  return null;
+}
+function parseDateGlueA(t, now) {
+  const pd = (typeof parseDate === "function") ? parseDate(t, now) : null;
+  if (!pd) return null;
+  return new Date(pd.getFullYear(), pd.getMonth(), pd.getDate(), 0, 0, 0, 0);
+}
+function parseCommandA(text) {
+  const raw = String(text || "");
+  let t = raw.toLowerCase().replace(/ё/g, "е").replace(/[!?.,;:…«»"']+/g, " ").replace(/\s+/g, " ").trim();
+  if (typeof wordsToNumbers === "function") t = wordsToNumbers(t);
+  if (typeof ordinalToNumbers === "function") t = ordinalToNumbers(t);
+  t = t.replace(/\bstop\b/g, "стоп").replace(/\bnext\b/g, "дальше").replace(/\bback\b/g, "назад").replace(/\bprevious\b/g, "предыдущая").replace(/\blouder\b/g, "громче").replace(/\bquieter\b/g, "тише").replace(/\bvolume up\b/g, "громче").replace(/\bvolume down\b/g, "тише").replace(/\bplay radio\b/g, "включи радио").replace(/\bradio\b/g, "радио").replace(/\bplay\b/g, "включи").replace(/\bmusic\b/g, "музыка").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  if (/^(стоп|стоп радио|выключи|выключи радио|останови|останови радио|хватит|прекрати)$/.test(t)) return { action: "stop" };
+  if (/(выключи|отключи|останови|стоп)\s+(будильник|звонок|сигнал)/.test(t)) return { action: "stop" };
+  if (/(удали|убери|сотри|отмени)/.test(t)) { const all = /(все|всё)/.test(t); const kind = /будильник/.test(t) ? "alarm" : "reminder"; if (all) return { action: "delete", kind, all: true }; const time = (typeof parseTimeA === "function" ? parseTimeA(t) : null); if (time) return { action: "delete", kind, time: pad2(time.h) + ":" + pad2(time.m) }; return { action: "delete", kind, last: true }; }
+  if (/(какие|список|покажи|мои|все)/.test(t) && /(будильник|напомин)/.test(t) && !/(поставь|создай|добавь|разбуди|напомни)/.test(t)) return { action: "list" };
+  if (/(^|\s)(как|почему|зачем|можно ли|что такое|расскажи|объясни)(\s|$)/.test(t)) return null;
+  const isAlarm = /(будильник|разбуди|побудк|подъем)/.test(t) || /(заведи|создай|поставь)\s+будильник/.test(t) || /разбуди/.test(t);
+  const isRemind = /(напомн|напомин)/.test(t);
+  const alarmVerb = /(разбуди|побудк|подъем|поставь\s+будильник|заведи\s+будильник|создай\s+будильник|будильник\s+на)/.test(t);
+  const wantAlarm = isAlarm && !(isRemind && !alarmVerb);
+  const now = new Date();
+  const hasIn = (typeof parseInA === "function" && parseInA(t, now));
+  const hasTime = (typeof parseTimeA === "function" && parseTimeA(t)) || hasIn || (typeof parseDaysA === "function" && parseDaysA(t) !== null) || (typeof parseDate === "function" && parseDate(t, now));
+  if (wantAlarm) { const time = (typeof parseTimeA === "function" ? parseTimeA(t) : null); if (!time && !hasTime) return { action: "need-time", kind: "alarm" }; if (!time) return { action: "need-time", kind: "alarm" }; const days = (typeof parseDaysA === "function" ? parseDaysA(t) : null); return { action: "set", kind: "alarm", time: pad2(time.h) + ":" + pad2(time.m), days: (days || []), recurring: days !== null }; }
+  const at = hasIn || (function () { const time = (typeof parseTimeA === "function" ? parseTimeA(t) : null); if (!time) return null; const date = (typeof parseDate === "function" ? parseDate(t, now) : null); const base = date || new Date(now.getFullYear(), now.getMonth(), now.getDate()); const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), time.h, time.m, 0, 0); if (!date && d.getTime() <= now.getTime()) d.setTime(d.getTime() + 86400000); return d; })();
+  if (!at) { const gd = (typeof parseDateGlueA === "function" ? parseDateGlueA(t, now) : null); if (gd) at = gd; if (!at && hasTime) { const time2 = (typeof parseTimeA === "function" ? parseTimeA(t) : null); if (time2) { const b = new Date(now.getFullYear(), now.getMonth(), now.getDate(), time2.h, time2.m, 0, 0); if (b.getTime() <= now.getTime()) b.setTime(b.getTime() + 86400000); at = b; } } }
+  if (!at) return { action: "need-time", kind: "reminder" };
+  return { action: "set", kind: "reminder", at: at.getTime(), label: (typeof labelOf === "function" ? labelOf(t) : String(t).slice(0, 40)) };
+}
+module.exports = Object.assign({}, module.exports, { parseCommand: parseCommandA, parseTime: parseTimeA, parseIn: parseInA, parseDays: parseDaysA, parseDateGlue: parseDateGlueA });
+
+function parseInA(t, now) {
+  const s = String(t || "").toLowerCase().replace(/ё/g, "е");
+  if (s.indexOf("через") < 0) return null;
+  const base = new Date((now || new Date()).getTime());
+  let sec = 0;
+  const h = s.match(/через\s+(\d+)\s*(?:час|ч|часа|часов)/);
+  const m = s.match(/через\s+(\d+)\s*(?:минут|мин|минуту|минуты)/);
+  if (h) sec += Number(h[1]) * 3600;
+  if (m) sec += Number(m[1]) * 60;
+  if (sec === 0) {
+    if (/через\s+полтора\s+час/.test(s)) sec = 5400;
+    else if (/через\s+(\d+)\s+час/.test(s)) sec = Number(RegExp.$1) * 3600 || 3600;
+    else if (/через\s+час/.test(s)) sec = 3600;
+  }
+  if (sec === 0) return null;
+  return new Date(base.getTime() + sec * 1000);
+}
+
