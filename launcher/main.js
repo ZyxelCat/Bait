@@ -422,6 +422,20 @@ function loadSettings() {
     musicPanelW: 600,
     musicPanelH: 0,
     musicSkin: "aimpGreen",
+    plClickPlay: true,
+    plRememberLast: true,
+    plNumbers: true,
+    plDurations: true,
+    plCounter: true,
+    plSortBy: "default",
+    plSortDir: "asc",
+    playerEqOpen: false,
+    playerListOpen: true,
+    extraTracks: [],
+    hiddenTracks: [],
+    localOrder: [],
+    musicShuffle: false,
+    musicRepeat: 0,
     autostart: false,
   };
   try {
@@ -1013,6 +1027,46 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
     if (Number.isFinite(patch.musicPanelW)) settings.musicPanelW = Math.max(300, Math.min(1600, Math.round(patch.musicPanelW)));
     if (Number.isFinite(patch.musicPanelH)) settings.musicPanelH = Math.max(0, Math.min(2000, Math.round(patch.musicPanelH)));
     if (typeof patch.musicSkin === "string" && patch.musicSkin.trim()) settings.musicSkin = patch.musicSkin.trim().slice(0, 60);
+    // настройки плеера (галочки и списки в окне настроек плеера)
+    if (typeof patch.plClickPlay === "boolean") settings.plClickPlay = patch.plClickPlay;
+    if (typeof patch.plRememberLast === "boolean") settings.plRememberLast = patch.plRememberLast;
+    if (typeof patch.plNumbers === "boolean") settings.plNumbers = patch.plNumbers;
+    if (typeof patch.plDurations === "boolean") settings.plDurations = patch.plDurations;
+    if (typeof patch.plCounter === "boolean") settings.plCounter = patch.plCounter;
+    if (typeof patch.plSortBy === "string" && patch.plSortBy.trim()) settings.plSortBy = patch.plSortBy.trim().slice(0, 30);
+    if (patch.plSortDir === "asc" || patch.plSortDir === "desc") settings.plSortDir = patch.plSortDir;
+    if (typeof patch.playerEqOpen === "boolean") settings.playerEqOpen = patch.playerEqOpen;
+    if (typeof patch.playerListOpen === "boolean") settings.playerListOpen = patch.playerListOpen;
+    if (typeof patch.musicShuffle === "boolean") settings.musicShuffle = patch.musicShuffle;
+    if (Number.isFinite(patch.musicRepeat)) settings.musicRepeat = Math.max(0, Math.min(2, Math.round(patch.musicRepeat)));
+    if (Array.isArray(patch.extraTracks)) {
+      settings.extraTracks = patch.extraTracks
+        .filter((t) => t && typeof t.path === "string" && t.path)
+        .slice(0, 5000)
+        .map((t) => ({
+          id: String(t.id || "").slice(0, 500),
+          source: "local",
+          title: String(t.title || "").slice(0, 300),
+          artist: String(t.artist || "").slice(0, 300),
+          album: String(t.album || "").slice(0, 300),
+          duration: Math.max(0, Math.min(86400, Number(t.duration) || 0)),
+          bitrate: Math.max(0, Math.min(2000, Number(t.bitrate) || 0)),
+          url: String(t.url || "").slice(0, 2000),
+          path: t.path.slice(0, 1000),
+        }));
+    }
+    if (Array.isArray(patch.hiddenTracks)) {
+      settings.hiddenTracks = patch.hiddenTracks
+        .filter((p) => typeof p === "string")
+        .slice(0, 5000)
+        .map((p) => p.slice(0, 1000));
+    }
+    if (Array.isArray(patch.localOrder)) {
+      settings.localOrder = patch.localOrder
+        .filter((p) => typeof p === "string")
+        .slice(0, 5000)
+        .map((p) => p.slice(0, 1000));
+    }
     if (typeof patch.autostart === "boolean") {
       settings.autostart = patch.autostart;
       applyAutostart();
@@ -1059,6 +1113,20 @@ function settingsPublic() {
     musicPanelW: Number.isFinite(settings.musicPanelW) ? settings.musicPanelW : 600,
     musicPanelH: Number.isFinite(settings.musicPanelH) ? settings.musicPanelH : 0,
     musicSkin: typeof settings.musicSkin === "string" && settings.musicSkin ? settings.musicSkin : "aimpGreen",
+    plClickPlay: settings.plClickPlay !== false,
+    plRememberLast: settings.plRememberLast !== false,
+    plNumbers: settings.plNumbers !== false,
+    plDurations: settings.plDurations !== false,
+    plCounter: settings.plCounter !== false,
+    plSortBy: typeof settings.plSortBy === "string" && settings.plSortBy ? settings.plSortBy : "default",
+    plSortDir: settings.plSortDir === "desc" ? "desc" : "asc",
+    playerEqOpen: !!settings.playerEqOpen,
+    playerListOpen: settings.playerListOpen !== false,
+    extraTracks: Array.isArray(settings.extraTracks) ? settings.extraTracks : [],
+    hiddenTracks: Array.isArray(settings.hiddenTracks) ? settings.hiddenTracks : [],
+    localOrder: Array.isArray(settings.localOrder) ? settings.localOrder : [],
+    musicShuffle: !!settings.musicShuffle,
+    musicRepeat: Number.isFinite(settings.musicRepeat) ? Math.max(0, Math.min(2, Math.round(settings.musicRepeat))) : 0,
     autostart: autostartEnabled(),
   };
 }
