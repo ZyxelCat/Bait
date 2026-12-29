@@ -30,6 +30,15 @@ try {
   chk("mp3Info sync frame bitrate 128 (ID3v1-less)", s1.bitrate === 128 && s1.duration >= 0, JSON.stringify(s1));
   const s2 = songs.mp3Info(path.join(td, "id3v2.mp3"));
   chk("mp3Info ID3v2 header skipped & sync found", s2.bitrate === 128 && s2.duration >= 0, JSON.stringify(s2));
+  const id3v1tag = Buffer.alloc(128);
+  id3v1tag.write("TAG");
+  id3v1tag.write("Мой трек", 3, 30, "latin1");
+  id3v1tag.write("Исполнитель", 33, 30, "latin1");
+  const id3v1frame = Buffer.alloc(4096);
+  id3v1frame[0] = 0xff; id3v1frame[1] = 0xfb; id3v1frame[2] = 0x90;
+  fs.writeFileSync(path.join(td, "id3v1.mp3"), Buffer.concat([id3v1frame, id3v1tag]));
+  const s3 = songs.mp3Info(path.join(td, "id3v1.mp3"));
+  chk("mp3Info файл с хвостом ID3v1 TAG не падает; bitrate 128, duration>=0", s3.bitrate === 128 && s3.duration >= 0, JSON.stringify(s3));
 
   // 403 / сеть
   let srvPort = 0;
@@ -45,7 +54,7 @@ try {
   try { await songs.httpJson(base + "/500", 2000); chk("500 отвергает", false, "resolve?!"); } catch (e) { chk("500: HTTP 500 текст", String(e.message || e).includes("500"), e.message); }
   try { await songs.httpJson(base + "/hang", 300); chk("timeout: источник не ответил", false, "resolve?!"); } catch (e) { chk("timeout message", String(e.message || e).includes("не ответил"), e.message); }
   const closedUrl = "http://127.0.0.1:" + (srvPort + 1);
-  try { await songs.httpJson(closedUrl, 500); chk("сеть ECONNREFUSED отвергаeт", true, "reject должен быть по любым reject"); } catch (e) { chk("сеть: reject на закрытый порт", true, String(e.message || e).slice(0, 40)); }
+  try { await songs.httpJson(closedUrl, 500); chk("сеть: закрытый порт НЕ отклонил (resolve?!)", false, "resolve?!"); } catch (e) { const m = String(e.message || e); chk("сеть: reject на закрытый порт ECONNREFUSED/refused", m.includes("ECONNREFUSED") || m.toLowerCase().includes("refused"), "msg=" + m.slice(0, 60)); }
   srv.close();
 
   const res = await songs.scanPaths([td]);
