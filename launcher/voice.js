@@ -851,9 +851,10 @@ function numbersToWords(text) {
   // проценты: дробная часть - словами как целое (ведущие нули отбрасываются: 05 -> пять)
   const pctWords = (raw) => {
     const s = String(raw).replace(",", ".").trim();
-    const dot = s.indexOf(".");
+    const dotS = s.indexOf(".");
     const sign = s.startsWith("-") ? "минус " : (s.startsWith("+") ? "плюс " : "");
     const ab = s.replace(/^[+-]/, "");
+    const dot = ab.indexOf(".");
     const fracToS = (n) => { const U = ["ноль","один","два","три","четыре","пять","шесть","семь","восемь","девять","десять","одиннадцать","двенадцать","тринадцать","четырнадцать","пятнадцать","шестнадцать","семнадцать","восемнадцать","девятнадцать"]; const D = ["","десять","двадцать","тридцать","сорок","пятьдесят","шестьдесят","семьдесят","восемьдесят","девяносто"]; if (n >= 100) return String(n); if (n < 20) return U[n] || String(n); const d = Math.floor(n / 10), u = n % 10; return D[d] + (u ? " " + U[u] : ""); };
     const iw = (typeof numWordsSmart === "function" ? numWordsSmart(ab.slice(0, dot < 0 ? ab.length : dot)) : null) || "ноль";
     if (dot < 0) { const n = Number(s) || 0; const pw = (typeof numWordsSmart === "function") ? numWordsSmart(s) : null; return " " + (pw || "") + " " + plural(n, "процент", "процента", "процентов") + " "; }
