@@ -295,7 +295,7 @@ function cleanForSpeech(text) {
   t = t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
   t = t.replace(/[|]/g, ", ");
   // оставляем границы строк: по ним голос делает паузу между новостями
-  t = t.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
+  t = t.replace(/(\d[\d\s\u00a0,.]{1,40}USD)\s*\(\s*([-+]?[\d\s,.]*%\s*за сутки)/gi, "$1\n($2").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
   // в чате английские слова остаются как есть, а на слух их надо прочитать по-русски
   t = englishForSpeech(t).replace(/[^\S\n]+/g, " ").trim();
   // длинные ответы (например, 12 новостей) читаем целиком, но без бесконечности
@@ -848,13 +848,23 @@ function numbersToWords(text) {
       return " " + num + " " + plural(n, "грамм", "грамма", "грамм") + " ";
     },
   );
-  // проценты
-  t = t.replace(/(-?\d+(?:[.,]\d+)?)\s*%/g, (m, num) => {
-    const n = Number(String(num).replace(",", "."));
-    const words = numWordsSmart(num);
-    const p = Number.isInteger(n) ? plural(n, "процент", "процента", "процентов") : "процента";
-    return " " + words + " " + p + " ";
-  });
+  // проценты: дробная часть - словами как целое (ведущие нули отбрасываются: 05 -> пять)
+  const pctWords = (raw) => {
+    const s = String(raw).replace(",", ".").trim();
+    const dot = s.indexOf(".");
+    const sign = s.startsWith("-") ? "минус " : (s.startsWith("+") ? "плюс " : "");
+    const ab = s.replace(/^[+-]/, "");
+    const fracToS = (n) => { const U = ["ноль","один","два","три","четыре","пять","шесть","семь","восемь","девять","десять","одиннадцать","двенадцать","тринадцать","четырнадцать","пятнадцать","шестнадцать","семнадцать","восемнадцать","девятнадцать"]; const D = ["","десять","двадцать","тридцать","сорок","пятьдесят","шестьдесят","семьдесят","восемьдесят","девяносто"]; if (n >= 100) return String(n); if (n < 20) return U[n] || String(n); const d = Math.floor(n / 10), u = n % 10; return D[d] + (u ? " " + U[u] : ""); };
+    const iw = (typeof numWordsSmart === "function" ? numWordsSmart(ab.slice(0, dot < 0 ? ab.length : dot)) : null) || "ноль";
+    if (dot < 0) { const n = Number(s) || 0; const pw = (typeof numWordsSmart === "function") ? numWordsSmart(s) : null; return " " + (pw || "") + " " + plural(n, "процент", "процента", "процентов") + " "; }
+    const frRaw = ab.slice(dot + 1).replace(/^0+/, "") || "0";
+    const frNum = Number(frRaw) || 0;
+    if (frNum === 0) { const n = Number(ab.slice(0, dot)) || 0; const pw = (typeof numWordsSmart === "function" ? numWordsSmart(ab.slice(0, dot)) : null); return " " + sign + (pw || "") + " " + plural(n, "процент", "процента", "процентов") + " "; }
+    const fw = fracToS(frNum) || "ноль";
+    return " " + sign + iw + " и " + fw + " процента ";
+  };
+  t = t.replace(/(-?\d+(?:[.,]\d+)?)\s*%/g, (m, num) => pctWords(num));
+
   // знаки действий — словами. Иначе Silero не читает «-» и «=» и теряет часть фразы,
   // а пример «2932 - 2000 = 932» должен звучать целиком:
   // «две тысячи девятьсот тридцать два минус две тысячи будет девятьсот тридцать два»
