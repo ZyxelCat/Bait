@@ -16,6 +16,8 @@ const { spawn } = require("child_process");
 const APP_REPO = "ZyxelCat/Bait";
 const DEFAULT_APP_FEED = "https://raw.githubusercontent.com/ZyxelCat/Bait/main/update.json";
 const DEFAULT_COMPONENTS_FEED = "https://raw.githubusercontent.com/ZyxelCat/Bait/main/components.json";
+// если скорость с основного источника ниже этого порога — пробуем зеркало (Яндекс Диск)
+const DEFAULT_MIRROR_MIN_MBPS = 0.5;
 
 function cmpVersion(a, b) {
   const na = String(a || "").match(/\d+/g) || [];
@@ -69,7 +71,10 @@ function sha256(file) {
   });
 }
 
-function download(url, dest, onProgress, redirects = 0) {
+function download(url, dest, onProgress, opts = {}) {
+  const o = typeof opts === "number" ? { redirects: opts } : (opts || {});
+  const redirects = o.redirects || 0;
+  const minBps = (Number(o.minMbps) > 0 ? Number(o.minMbps) : DEFAULT_MIRROR_MIN_MBPS) * 1048576;
   return new Promise((resolve, reject) => {
     let mod;
     try {
@@ -77,11 +82,13 @@ function download(url, dest, onProgress, redirects = 0) {
     } catch {
       return reject(new Error("плохой адрес"));
     }
+    let switched = false;
+    const fail = (e) => { if (!switched) reject(e); };
     const req = mod.get(url, { headers: { "User-Agent": "Bait-Updater" } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
         res.resume();
         const next = new URL(res.headers.location, url).toString();
-        return download(next, dest, onProgress, redirects + 1).then(resolve, reject);
+        return download(next, dest, onProgress, { ...o, redirects: redirects + 1 }).then(resolve, reject);
       }
       if (res.statusCode !== 200) {
         res.resume();
@@ -92,6 +99,7 @@ function download(url, dest, onProgress, redirects = 0) {
       let got = 0;
       const t0 = Date.now();
       let last = 0;
+      let probeDone = false;
       res.on("data", (c) => {
         got += c.length;
         const now = Date.now();
@@ -100,13 +108,27 @@ function download(url, dest, onProgress, redirects = 0) {
           const sec = Math.max(0.2, (now - t0) / 1000);
           onProgress({ pct: total ? Math.min(99, Math.round((got / total) * 100)) : 0, speed: got / sec, got, total });
         }
+        // первые несколько секунд замеряем скорость; при медленном GitHub уходим на зеркало
+        if (o.mirrorUrl && !probeDone && !switched) {
+          const sec = (now - t0) / 1000;
+          const avg = got / Math.max(0.2, sec);
+          if (sec >= 2.5 && got >= 200000 && got <= 12 * 1048576 && avg < minBps) {
+            switched = true;
+            req.destroy();
+            out.destroy();
+            try { fs.unlinkSync(dest); } catch {}
+            if (o.onSwitch) o.onSwitch(avg / 1048576);
+            return download(o.mirrorUrl, dest, onProgress, { ...o, mirrorUrl: "", redirects: 0 }).then(resolve, reject);
+          }
+          if (sec >= 4.5 || got > 12 * 1048576) probeDone = true;
+        }
       });
-      res.on("error", reject);
-      out.on("error", reject);
-      out.on("finish", () => out.close(() => resolve(dest)));
+      res.on("error", fail);
+      out.on("error", fail);
+      out.on("finish", () => out.close(() => { if (!switched) resolve(dest); }));
       res.pipe(out);
     });
-    req.on("error", reject);
+    req.on("error", fail);
     req.setTimeout(60000, () => req.destroy(new Error("таймаут загрузки")));
   });
 }
@@ -146,6 +168,7 @@ async function checkApp(current, feed) {
     size,
     notes: String(j.notes || ""),
     sha256: String(j.sha256 || ""),
+    mirrorUrl: String(j.mirror_url || j.disk_url || ""),
   };
 }
 
@@ -160,6 +183,7 @@ module.exports = {
   APP_REPO,
   DEFAULT_APP_FEED,
   DEFAULT_COMPONENTS_FEED,
+  DEFAULT_MIRROR_MIN_MBPS,
   cmpVersion,
   isNewer,
   readJson,
