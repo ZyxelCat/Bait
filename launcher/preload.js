@@ -62,4 +62,8 @@ contextBridge.exposeInMainWorld("bait", {
   updatesDismiss: () => ipcRenderer.invoke("bait:updates-dismiss"),
   onUpdatesAvailable: (cb) => ipcRenderer.on("bait:updates-available", (_e, r) => cb(r)),
   onUpdateProgress: (cb) => ipcRenderer.on("bait:update-progress", (_e, pr) => cb(pr)),
+  // карта осадков
+  weatherMapOpen: (city) => ipcRenderer.invoke("bait:weather-map-open", city),
+  weatherMapData: (city) => ipcRenderer.invoke("bait:weather-map-data", city),
+  onWeatherMapCity: (cb) => ipcRenderer.on("bait:weather-map-city", (_e, city) => cb(city)),
 });

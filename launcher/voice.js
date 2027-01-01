@@ -679,6 +679,22 @@ const RU_MONTHS = [
   "ноября",
   "декабря",
 ];
+// родительный падеж чисел: «до восьми метров», «из пяти»
+const RU_ONES_GEN = ["ноль", "одного", "двух", "трёх", "четырёх", "пяти", "шести", "семи", "восьми", "девяти"];
+const RU_TEENS_GEN = [
+  "десяти", "одиннадцати", "двенадцати", "тринадцати", "четырнадцати",
+  "пятнадцати", "шестнадцати", "семнадцати", "восемнадцати", "девятнадцати",
+];
+const RU_TENS_GEN = ["", "", "двадцати", "тридцати", "сорока", "пятидесяти", "шестидесяти", "семидесяти", "восьмидесяти", "девяноста"];
+const RU_HUNDREDS_GEN = ["", "ста", "двухсот", "трёхсот", "четырёхсот", "пятисот", "шестисот", "семисот", "восьмисот", "девятисот"];
+// день месяца порядковым числительным среднего рода: «двадцать девятое декабря»
+const RU_DAYS_ORD = [
+  "", "первое", "второе", "третье", "четвёртое", "пятое", "шестое", "седьмое", "восьмое", "девятое",
+  "десятое", "одиннадцатое", "двенадцатое", "тринадцатое", "четырнадцатое", "пятнадцатое",
+  "шестнадцатое", "семнадцатое", "восемнадцатое", "девятнадцатое", "двадцатое",
+  "двадцать первое", "двадцать второе", "двадцать третье", "двадцать четвёртое", "двадцать пятое",
+  "двадцать шестое", "двадцать седьмое", "двадцать восьмое", "двадцать девятое", "тридцатое", "тридцать первое",
+];
 
 function plural(n, one, few, many) {
   const a = Math.abs(n) % 100;
@@ -737,6 +753,28 @@ function numWordsSmart(raw) {
   return numToWords(Number(parts[0])) + " запятая " + frac;
 }
 
+// число в родительном падеже для «до N метров», «из N»
+function genitiveNumber(raw) {
+  const s = String(raw).replace(",", ".").trim();
+  const neg = s.startsWith("-");
+  const n = Math.abs(Math.floor(Number(s)));
+  if (!Number.isFinite(n)) return String(raw);
+  if (n === 0) return "ноль";
+  if (n >= 1000) return numToWords(n);
+  const out = [];
+  const h = Math.floor(n / 100);
+  const rest = n % 100;
+  if (h) out.push(RU_HUNDREDS_GEN[h]);
+  if (rest >= 10 && rest < 20) out.push(RU_TEENS_GEN[rest - 10]);
+  else {
+    const t = Math.floor(rest / 10);
+    const o = rest % 10;
+    if (t) out.push(RU_TENS_GEN[t]);
+    if (o) out.push(RU_ONES_GEN[o]);
+  }
+  return (neg ? "минус " : "") + out.join(" ");
+}
+
 // ---------- время чч:мм словами (нейроголос Silero «20:00» читает как «двадцать ноль») ----------
 // словоформы часов: именительный (без предлога / в, на, около), родительный (с, со, до, от, из), дательный (к)
 // слова без «+» — ударения ставит stress.apply (FIXED-словарь числительных) уже после этого преобразования
@@ -790,11 +828,18 @@ function hourWord(hv, prep) {
  */
 function numbersToWords(text) {
   let t = String(text || "");
-  // даты дд.мм.гггг
-  t = t.replace(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, (m, d, mo, y) => {
-    const mi = Number(mo);
-    if (mi < 1 || mi > 12) return m;
-    return " " + d + " " + RU_MONTHS[mi - 1] + " " + y + " ";
+  // даты дд.мм.гггг: «29.12.2026» -> «двадцать девятое декабря 2026»
+  t = t.replace(/\b(\d{1,2})\.(\d{2})\.(\d{4})\b/g, (m, d, mo, y) => {
+    const di = Number(d), mi = Number(mo);
+    if (di < 1 || di > 31 || mi < 1 || mi > 12) return m;
+    return " " + RU_DAYS_ORD[di] + " " + RU_MONTHS[mi - 1] + " " + y + " ";
+  });
+  // даты дд.мм без года (прогноз погоды): «29.12» -> «двадцать девятое декабря»
+  // месяц только из двух цифр, чтобы не задеть дроби вроде «Kp 5.7»
+  t = t.replace(/(^|[,\s(])(\d{1,2})\.(\d{2})(?![.\d])(?=\s*[:.,;)\s]|$)/g, (m, pre, d, mo) => {
+    const di = Number(d), mi = Number(mo);
+    if (di < 1 || di > 31 || mi < 1 || mi > 12) return m;
+    return pre + " " + RU_DAYS_ORD[di] + " " + RU_MONTHS[mi - 1] + " ";
   });
   // даты гггг-мм-дд
   t = t.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => {
@@ -881,6 +926,10 @@ function numbersToWords(text) {
   t = t.replace(/\s*√\s*/g, " корень из ");
   t = t.replace(/\s*=\s*/g, " будет ");
   t = t.replace(/\s*\+\s*/g, " плюс ");
+  // «до 8 метров» -> «до восьми метров», «0 из 5» -> «ноль из пяти»
+  // \b с кириллицей не работает, поэтому границы слова задаём явным просмотром назад
+  t = t.replace(/(?<![а-яёa-z])(до)\s+(\d+)(?=\s+(?:метр|градус|миллиметр|процент|мм|км|м\/с|м(?![а-яёa-z])))/gi, (m, prep, num) => " " + prep + " " + genitiveNumber(num) + " ");
+  t = t.replace(/(?<![а-яёa-z])(из)\s+(\d+)(?![0-9])/gi, (m, prep, num) => " " + prep + " " + genitiveNumber(num) + " ");
   // обычные числа
   t = t.replace(/-?\d+(?:[.,]\d+)?/g, (m) => " " + numWordsSmart(m) + " ");
   // лишние символы
@@ -938,7 +987,7 @@ function speak(cfg, text, onEvent) {
 function speakSapi(cfg, clean, onEvent) {
   const file = tmpFile("say") + ".txt";
   try {
-    fs.writeFileSync(file, clean, "utf8");
+    fs.writeFileSync(file, clean.replace(/[\u0001\u0002\u0003]/g, " "), "utf8");
   } catch (e) {
     if (onEvent) onEvent({ type: "error", text: "озвучка: " + e.message });
     return;

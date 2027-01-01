@@ -20,6 +20,7 @@ const radio = require("./radio");
 const songs = require("./songs");
 const alarms = require("./alarms");
 const weather = require("./tools/weather");
+const weatherMap = require("./weather-map");
 const files = require("./files");
 // музыка: индекс своей папки лежит рядом с настройками (в установленном Байте — data)
 const music = songs.create({ dataDir: path.dirname(config.settingsPath) });
@@ -27,6 +28,7 @@ const music = songs.create({ dataDir: path.dirname(config.settingsPath) });
 const alarmStore = alarms.create({ dataDir: path.dirname(config.settingsPath) });
 
 let win = null;
+let mapWin = null;
 let engine = null;
 let comps = null;
 let restartCount = 0;
@@ -336,6 +338,31 @@ ipcMain.handle("bait:open-url", (_e, url) => {
   const u = String(url || "").trim();
   if (/^https?:\/\//i.test(u)) shell.openExternal(u);
   return true;
+});
+
+// ---------- своя карта осадков (открывается внутри Байта) ----------
+ipcMain.handle("bait:weather-map-data", async (_e, city) => weatherMap.load(city, { dataRoot: config.dataRoot }));
+ipcMain.handle("bait:weather-map-open", async (_e, city) => {
+  if (mapWin && !mapWin.isDestroyed()) {
+    if (city) mapWin.webContents.send("bait:weather-map-city", city);
+    mapWin.show();
+    mapWin.focus();
+    return { ok: true };
+  }
+  mapWin = new BrowserWindow({
+    width: 980,
+    height: 680,
+    minWidth: 640,
+    minHeight: 440,
+    backgroundColor: "#14161a",
+    title: "Карта осадков — Байт",
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false },
+  });
+  mapWin.setMenuBarVisibility(false);
+  mapWin.on("closed", () => { mapWin = null; });
+  await mapWin.loadFile(path.join(__dirname, "ui", "weather-map.html"));
+  if (city) mapWin.webContents.send("bait:weather-map-city", city);
+  return { ok: true };
 });
 
 // ---------- модель ----------

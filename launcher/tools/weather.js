@@ -442,7 +442,7 @@ function formatAnswer(city, data, moon, storm) {
     const mm = Math.round(pressure * 0.750062); // гектопаскали -> мм ртутного столба
     const word = plural(mm, "миллиметр", "миллиметра", "миллиметров");
     const what = mm > 770 ? "повышенное" : mm < 750 ? "пониженное" : "в норме";
-    lines.push(`Давление ${mm} ${word} ртутного столба - ${what}.`);
+    lines.push(`Давление ${mm} ${word} ртутного столба - \u0003${what}.`);
   }
   const wind = Number(cur.wind_speed_10m);
   const gust = Number(cur.wind_gusts_10m);
@@ -450,7 +450,7 @@ function formatAnswer(city, data, moon, storm) {
     const w = Math.round(wind);
     const unit = (n) => `${n} ${plural(n, "метр", "метра", "метров")} в секунду`;
     const g = Number.isFinite(gust) && gust > wind + 1
-      ? `, порывы до ${Math.round(gust)} ${plural(Math.round(gust), "метра", "метров", "метров")} в секунду`
+      ? `, порывы до ${Math.round(gust)} метров в секунду`
       : "";
     lines.push(`Ветер ${unit(w)}${g}.`);
   }
@@ -461,7 +461,7 @@ function formatAnswer(city, data, moon, storm) {
   lines.push(`Луна: ${moon.name}, ${moon.illum}%.`);
   const rise = hhmm((daily.sunrise || [])[0]);
   const set = hhmm((daily.sunset || [])[0]);
-  if (rise && set) lines.push(`Рассвет ${rise}, закат ${set}.`);
+  if (rise && set) lines.push(`Рассвет в ${rise}, закат в ${set}.`);
   return lines.join("\n");
 }
 
@@ -480,6 +480,24 @@ function weatherObject(city, data, moon, storm) {
   const pprob = Number(cur.precipitation_probability);
   const precipActive = (Number.isFinite(nowP) && nowP > 0.05) || (Number.isFinite(pprob) && pprob >= 50);
   const iceText = iceLine(data);
+  // ближайшие 12 часов осадков — для мини-карты в виджете
+  const h = (data && data.hourly) || {};
+  const htimes = h.time || [];
+  const hprec = h.precipitation || [];
+  const hprob = h.precipitation_probability || [];
+  const hcodes = h.weather_code || [];
+  const hnow = nowIsoHour();
+  let hstart = htimes.findIndex((t) => t >= hnow);
+  if (hstart < 0) hstart = 0;
+  const precipHours = [];
+  for (let i = hstart; i < Math.min(htimes.length, hstart + 12); i++) {
+    precipHours.push({
+      hour: hhmm(htimes[i]),
+      mm: Number.isFinite(Number(hprec[i])) ? Number(hprec[i]) : 0,
+      prob: Number.isFinite(Number(hprob[i])) ? Math.round(Number(hprob[i])) : null,
+      code: Number.isFinite(Number(hcodes[i])) ? Number(hcodes[i]) : null,
+    });
+  }
   const days = [];
   const times = daily.time || [];
   const tmins = daily.temperature_2m_min || [];
@@ -515,6 +533,7 @@ function weatherObject(city, data, moon, storm) {
       desc: describeWeather(code),
     },
     precip: { text: precipitationWindow(data && data.hourly), prob: Number.isFinite(pprob) ? Math.round(pprob) : null, active: !!precipActive },
+    precipHours,
     ice: { flag: iceText !== "", text: iceText },
     storm: storm
       ? { kp: Math.round(storm.kp * 10) / 10, level: Number.isFinite(storm.level) ? storm.level : stormLevel(storm.kp), text: stormLine(storm) }
@@ -559,7 +578,8 @@ async function run(args = {}, ctx) {
   let answer;
   if (days > 2 || pd.label === "на завтра") {
     const tomorrow = pd.label === "на завтра";
-    const head = `**Погода в ${inCity(found.name)} ${pd.label}` + (pd.label === "на месяц" ? " (максимум 16 дней)" : "") + "**";
+    // \u0001 после заголовка — пауза 1,2 с перед первой строкой прогноза при озвучке
+    const head = `**Погода в ${inCity(found.name)} ${pd.label}` + (pd.label === "на месяц" ? " (максимум 16 дней)" : "") + "**\u0001";
     const lines = [head];
     const d = (data && data.daily) || {};
     const times = d.time || [];
@@ -660,4 +680,4 @@ function isCityAnswer(text) {
   return words.length >= 1 && words.length <= 3;
 }
 
-module.exports = { run, lastCity, askCity, awaitingCity, isWeatherQuestion, cityFromText, isCityAnswer, moonPhase, stormNow, stormLevel, stormLine, formatAnswer, iceLine, parseDays, weatherObject };
+module.exports = { fetchJson, geocodeCity, run, lastCity, askCity, awaitingCity, isWeatherQuestion, cityFromText, isCityAnswer, moonPhase, stormNow, stormLevel, stormLine, formatAnswer, iceLine, parseDays, weatherObject };
