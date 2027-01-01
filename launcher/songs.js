@@ -433,6 +433,19 @@ function trackFromFile(file) {
     if (st) AUDIO_DONE.set(file, { mtime: st.mtimeMs, size: st.size, title, artist, bitrate, duration });
   }
   if (!title) {
+    // ID3v1: последние 128 байт 'TAG', title/artist по 30, обрезать нули и пробелы
+    try {
+      const tbuf = fs.readFileSync(file);
+      if (tbuf.length >= 128) {
+        const tag1 = tbuf.slice(tbuf.length - 128);
+        if (tag1.toString("latin1", 0, 3) === "TAG") {
+          const t1 = tag1.toString("latin1", 3, 33).replace(/[\x00\s]+$/g, "");
+          const a1 = tag1.toString("latin1", 33, 63).replace(/[\x00\s]+$/g, "");
+          if (t1) title = t1;
+          if (a1) artist = artist || a1;
+        }
+      }
+    } catch (e) {}
     // «Исполнитель - Название» в имени файла
     const m = base.split(/\s+-\s+/);
     if (m.length >= 2) {
