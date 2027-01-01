@@ -74,7 +74,7 @@ function addMsg(role, text) {
   el.className = "msg " + role;
   if (role === "bot") {
     const sp = weatherSplit(text);
-    el.innerHTML = (sp.data ? buildWeatherCardHtml(sp.data) + "\n" : "") + mdRender(fixNewsMarkdown(sp.text));
+    el.innerHTML = sp.data ? buildWeatherCardHtml(sp.data) : mdRender(fixNewsMarkdown(sp.text));
   } else el.textContent = text;
   chatEl.appendChild(el);
   chatEl.scrollTop = chatEl.scrollHeight;
@@ -198,10 +198,28 @@ function buildWeatherCardHtml(wo) {
   const stormText = storm.text || "Магнитные бури: нет данных";
   right.push('<div class="wrow' + (stormOn ? " wstorm" : "") + '">' + wSvg(WSVG.bolt, false) + "<span>" + esc(String(stormText)) + "</span></div>");
 
+  // мини-карта осадков на 12 часов + ссылка на карту осадков Яндекс Погоды
+  const ph = Array.isArray(wo.precipHours) ? wo.precipHours : [];
+  let precipMap = "";
+  if (ph.length || wo.precipMapUrl) {
+    const bars = ph.map((p) => {
+      const mm = Number(p.mm) || 0;
+      const prob = p.prob == null ? 0 : Number(p.prob) || 0;
+      const level = Math.max(Math.min(mm / 2, 1), (prob / 100) * 0.7);
+      const color = level <= 0.02 ? "rgba(127,180,232,0.14)" : level < 0.35 ? "#7fc9e8" : level < 0.7 ? "#4ea3e0" : "#2f7fd0";
+      const height = Math.round(4 + level * 26);
+      return '<div class="wpmhour" title="' + esc(String(p.hour || "")) + ": " + mm.toFixed(1) + " мм, " + prob + '%"><div class="wpmbar" style="height:' + height + "px;background:" + color + '"></div><span>' + esc(String((p.hour || "").slice(0, 2))) + "</span></div>";
+    }).join("");
+    const btn = '<a class="wpmlink" href="#" data-weathermap="' + esc(String(wo.city || "")) + '">Карта осадков ↗</a>';
+    precipMap = '<div class="wpmap"><div class="wpmtitle">Осадки по часам (12 ч)</div>' +
+      (bars ? '<div class="wpmhours">' + bars + "</div>" : "") + btn + "</div>";
+  }
+
   const lines = [];
   lines.push('<div class="wcard">');
   lines.push(top);
   lines.push('<div class="wcols"><div class="wcol wcol-l">' + left.join("") + '</div><div class="wcol wcol-r">' + right.join("") + "</div></div>");
+  if (precipMap) lines.push(precipMap);
   const days = wo.days || [];
   if (days.length) {
     lines.push('<div class="wdays">');
@@ -651,7 +669,7 @@ window.bait.onChat((ev) => {
     }
     botRaw += ev.text;
     const sp = weatherSplit(botRaw);
-    botEl.innerHTML = (sp.data ? buildWeatherCardHtml(sp.data) + "\n" : "") + mdRender(fixNewsMarkdown(sp.text));
+    botEl.innerHTML = sp.data ? buildWeatherCardHtml(sp.data) : mdRender(fixNewsMarkdown(sp.text));
     botEl.classList.remove("empty");
     chatEl.scrollTop = chatEl.scrollHeight;
     return;
@@ -689,7 +707,7 @@ window.bait.onChat((ev) => {
     if (ev.side) {
       const sideEl = addMsg("bot", "");
       const spSide = weatherSplit(ev.text || "");
-      sideEl.innerHTML = (spSide.data ? buildWeatherCardHtml(spSide.data) + "\n" : "") + mdRender(fixNewsMarkdown(spSide.text));
+      sideEl.innerHTML = spSide.data ? buildWeatherCardHtml(spSide.data) : mdRender(fixNewsMarkdown(spSide.text));
       addSpeakBtn(sideEl, ev.text || "");
       chatEl.scrollTop = chatEl.scrollHeight;
       return;
@@ -703,7 +721,7 @@ window.bait.onChat((ev) => {
     }
     botRaw = ev.text;
     const spf = weatherSplit(botRaw);
-    botEl.innerHTML = (spf.data ? buildWeatherCardHtml(spf.data) + "\n" : "") + mdRender(fixNewsMarkdown(spf.text));
+    botEl.innerHTML = spf.data ? buildWeatherCardHtml(spf.data) : mdRender(fixNewsMarkdown(spf.text));
     botEl.classList.remove("empty");
     if (!botEl.querySelector(".actions")) {
       if (radioAnswerPending) addRadioActions(botEl);
@@ -717,7 +735,7 @@ window.bait.onChat((ev) => {
   if (ev.type === "done") {
     if (botEl && botRaw.trim()) {
       const spd = weatherSplit(botRaw);
-      botEl.innerHTML = (spd.data ? buildWeatherCardHtml(spd.data) + "\n" : "") + mdRender(fixNewsMarkdown(spd.text));
+      botEl.innerHTML = spd.data ? buildWeatherCardHtml(spd.data) : mdRender(fixNewsMarkdown(spd.text));
       if (radioAnswerPending) addRadioActions(botEl);
       else addSpeakBtn(botEl, botRaw);
       if (botFile) addFileButtons(botEl, botFile);
@@ -776,6 +794,12 @@ chatEl.addEventListener("click", (e) => {
     let name = dish.dataset.recipe || "";
     try { name = decodeURIComponent(name); } catch (err) {}
     if (name && !busy) window.bait.chat("рецепт " + name);
+    return;
+  }
+  const m = e.target && e.target.closest ? e.target.closest("a[data-weathermap]") : null;
+  if (m) {
+    e.preventDefault();
+    window.bait.weatherMapOpen(m.dataset.weathermap || "");
     return;
   }
   const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;

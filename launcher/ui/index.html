@@ -627,6 +627,14 @@
   .msg .wcard .wday .wp { font-size: 10px; color: #7fc9e8; background: rgba(96,180,232,0.13); border-radius: 7px; padding: 1px 5px; margin: 1px 0; }
   .msg .wcard .wday .wdm { font-size: 9.5px; color: var(--faint, #8494a6); }
   .msg .wcard .wday svg { width: 20px; height: 20px; opacity: 0.95; }
+  .msg .wcard .wpmap { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .msg .wcard .wpmtitle { font-size: 11.5px; color: var(--muted, #a9b8c8); }
+  .msg .wcard .wpmhours { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+  .msg .wcard .wpmhour { flex: 1 0 30px; min-width: 30px; max-width: 46px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .msg .wcard .wpmbar { width: 100%; min-height: 4px; border-radius: 4px 4px 2px 2px; }
+  .msg .wcard .wpmhour span { font-size: 9.5px; color: var(--faint, #8494a6); }
+  .msg .wcard .wpmlink { align-self: flex-start; font-size: 11.5px; color: #7fc9e8; text-decoration: none; }
+  .msg .wcard .wpmlink:hover { text-decoration: underline; }
 
   /* ---------- плеер AIMP-клон в #musicPanel ---------- */
   #musicPanel {

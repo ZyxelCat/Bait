@@ -162,7 +162,8 @@ def synth(model, text, out_path, speaker, gain=1.5, rate=0):
         spk = "eugene"
 
     pieces = []
-    # \u0001 — граница новости: пауза 1.2 с; \u0002 — после номера новости: пауза 0.7 с
+    # \u0001 — граница новости/заголовка прогноза: пауза 1.2 с;
+    # \u0002 — после номера новости: пауза 0.7 с; \u0003 — пауза 1.0 с (давление)
     blocks = [b.strip() for b in str(text).split("\u0001") if b.strip()]
     if not blocks:
         blocks = [text]
@@ -176,15 +177,21 @@ def synth(model, text, out_path, speaker, gain=1.5, rate=0):
             for si, seg in enumerate(segs):
                 if si:
                     pieces.append(torch.zeros(int(0.7 * 48000)))
-                for ci, ch in enumerate(split_text(seg, CHUNK)):
-                    if ci:
-                        pieces.append(torch.zeros(int(0.15 * 48000)))
-                    try:
-                        a = model.apply_tts(text=ch, speaker=spk, sample_rate=48000)
-                    except Exception:
-                        continue
-                    if a is not None and getattr(a, "numel", lambda: 0)() > 0:
-                        pieces.append(a.flatten())
+                parts = [p.strip() for p in seg.split("\u0003") if p.strip()]
+                if not parts:
+                    parts = [seg]
+                for pi, part in enumerate(parts):
+                    if pi:
+                        pieces.append(torch.zeros(int(1.0 * 48000)))
+                    for ci, ch in enumerate(split_text(part, CHUNK)):
+                        if ci:
+                            pieces.append(torch.zeros(int(0.15 * 48000)))
+                        try:
+                            a = model.apply_tts(text=ch, speaker=spk, sample_rate=48000)
+                        except Exception:
+                            continue
+                        if a is not None and getattr(a, "numel", lambda: 0)() > 0:
+                            pieces.append(a.flatten())
     if not pieces:
         raise RuntimeError("tts: все части не синтезировались")
 
