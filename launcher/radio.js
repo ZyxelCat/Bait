@@ -67,8 +67,11 @@ const STATIONS = [
 // порядок стилей в меню
 const GENRES = ["поп", "русские", "рок", "рок зарубежный", "джаз", "электронная", "ретро", "шансон", "рэп", "классика", "чилл", "разговор", "зарубежные"];
 
-function list() {
-  return STATIONS.map((s) => ({ id: s.id, name: s.name, genre: s.genre, foreign: !!s.foreign, url: s.url }));
+function list(genre) {
+  const all = STATIONS.map((s) => ({ id: s.id, name: s.name, genre: s.genre, foreign: !!s.foreign, url: s.url }));
+  if (!genre) return all;
+  const g = String(genre).toLowerCase();
+  return all.filter((s) => (g === "зарубежные" ? !!s.foreign : s.genre === g));
 }
 
 function byId(id) {
@@ -81,6 +84,19 @@ function byGenre(genre) {
   const same = STATIONS.filter((s) => s.genre === g);
   if (!same.length) return null;
   return same[Math.floor(Math.random() * same.length)];
+}
+
+// циклическое переключение внутри жанра по id текущей станции (fallback на первую/последнюю)
+var genreNavIdx = {};
+function nextInGenre(genre, dir, currentId) {
+  const g = String(genre || "").toLowerCase();
+  const same = STATIONS.filter((s) => (g === "зарубежные" ? !!s.foreign : s.genre === g)).map((s) => s.id);
+  if (!same.length) { const b = byGenre(genre); return b ? b.id : null; }
+  let i = same.indexOf(currentId);
+  if (i < 0) return dir >= 0 ? same[0] : same[same.length - 1];
+  const n = (i + (dir >= 0 ? 1 : -1) + same.length) % same.length;
+  genreNavIdx[g] = n;
+  return same[n];
 }
 
 // соседняя станция по общему списку
@@ -194,8 +210,8 @@ function parseCommand(text) {
   if (/^(назад|обратно|предыдущая|предыдущую)$/.test(t)) return { action: "prev" };
   if (/^(верни|переключи|поставь)\s+(назад|обратно|предыдущую)$/.test(t)) return { action: "prev" };
   if (/^(верни|переключи|поставь)\s+(дальше|следующую|вперед|вперёд)$/.test(t)) return { action: "next" };
-  if (/(следующ|другую станц|другое радио)/.test(t)) return { action: "next" };
-  if (/(предыдущ)/.test(t) || (/назад/.test(t) && /станц|радио|переключ/.test(t))) return { action: "prev" };
+  if (/(следующ|другую станц|другое радио)/.test(t) && !/жанр/.test(t)) return { action: "next" };
+  if ((/предыдущ/.test(t) && !/жанр/.test(t)) || (/назад/.test(t) && /станц|радио|переключ/.test(t))) return { action: "prev" };
 
   // по названию станции
   for (const s of STATION_WORDS) {
@@ -204,7 +220,10 @@ function parseCommand(text) {
 
   // по стилю
   for (const g of GENRE_WORDS) {
-    if (g.re.test(t) && (onWord || radioWord)) return { action: "play", genre: g.genre };
+    if (g.re.test(t) && (onWord || radioWord || /(дальше|назад|следующ[а-я]*|предыдущ[а-я]*)/.test(t))) {
+      const dir = /(дальше|вперёд|вперед|следующ[а-я]*)/.test(t) ? 1 : /(назад|предыдущ[а-я]*)/.test(t) ? -1 : 0;
+      return { action: "play", genre: g.genre, step: dir };
+    }
   }
 
   // «включи радио <неизвестное>»: не делаем вид, что поняли, и не включаем последнюю
@@ -225,4 +244,4 @@ function parseCommand(text) {
   return null;
 }
 
-module.exports = { STATIONS, GENRES, list, byId, byGenre, neighbour, parseCommand };
+module.exports = { STATIONS, GENRES, list, byId, byGenre, nextInGenre, neighbour, parseCommand };
