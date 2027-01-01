@@ -7,7 +7,7 @@
 const VOWELS = "аеёиоуыэюя";
 
 // сколько символов вокруг (в среднем 45 = несколько слов)
-const NEAR = 160;
+const NEAR = 80;
 
 // ---------- омографы ----------
 // stem  - какие словоформы трогаем
@@ -136,13 +136,25 @@ const HOMO = [
     ],
     def: null,
   },
-  { // дорогой (цена: д+орогой) / дорогой (обращение: дорог+ой)
-    stem: /^дорог[а-яё]*$/i,
+  { // дорогой (прилагательное: дорог+ой дорог+ая дорог+ие ...; НЕ дорого и НЕ дорога/дороги-сущ)
+    stem: /^дорог(?:ой|ая|ое|ие|ого|ому|им|их|ими|ы|а|у|ого|его|ем|их|им|ими)$/i,
     rules: [
       { re: /(подарок|цена|купил|дорого стоит|стоимост|плат|рубл|счёт|заказ|магазин|дешевле|недорого)/i, v: 0 },
-      { re: /(друг|милый|мой|родн|знаком|человек|парень|обращен|любим)/i, v: "last" },
+      { re: /(друг|милый|мой|родн|знаком|человек|парень|обращен|любим|родн|знаком)/i, v: "last" },
     ],
     def: "last",
+  },
+  { // дорого (наречие, всегда д+орого)
+    stem: /^дорого$/i,
+    rules: [],
+    def: 0,
+  },
+  { // дорога/дороги (существительное: дор+ога, дор+оги)
+    stem: /^дорог[аи]$/i,
+    rules: [
+      { re: /(домой|дорога домой|длинная|короткая|лесная|просёлочн|шоссе|грунтов|ехать|шла|шёл)/i, v: 3 },
+    ],
+    def: 3,
   },
   { // пила (инструмент: пил+а) / пила (пить: п+ила чай/воду)
     stem: /^пил[а-яё]*$/i,
@@ -152,11 +164,11 @@ const HOMO = [
     ],
     def: 0,
   },
-  { // ношу (ноша/сумка: нош+у) / ношу (носить: нос+у глагол-контекст)
+  { // ношу (ноша/сумка: н+ошу) / ношу (носить: нош+у - воду/вёдро/носил/болезнь)
     stem: /^нош[а-яё]*$/i,
     rules: [
-      { re: /(сумк|футболк|куртк|одежд|на себя|таска|надев|в рук|портфел|рюкзак|пальто)/i, v: 0 },
-      { re: /(носил|приношу|кормлю|перенош|возил|передав|инфекци|болезн|грипп|температур|вирус)/i, v: 1 },
+      { re: /(носил|приношу|кормлю|перенош|возил|передав|инфекци|болезн|грипп|температур|вирус|воду|вёдр|ведр|вода|передат)/i, v: "last" },
+      { re: /(сумк|футболк|куртк|одежд|на себя|таска|надев|в рук|портфел|рюкзак|пальто|груз|кирпич|тяжест)/i, v: 0 },
     ],
     def: 0,
   },
@@ -427,10 +439,9 @@ function apply(text) {
       var j = i;
       while (j < len && /[а-яё]/i.test(text[j])) j++;
       var word = text.slice(i, j);
-      var pre = text.slice(Math.max(0, i - 45), i);
-      var post = text.slice(j, Math.min(len, j + 45));
-      var ctx = pre + " " + word + " " + post;
-      out += accent(word, ctx, i, j);
+      var pre = text.slice(Math.max(0, i - NEAR), i);
+      var post = text.slice(j, Math.min(len, j + NEAR));
+      out += accent(word, s, i, j);
       i = j;
     } else { out += ch; i++; }
   }
@@ -453,20 +464,21 @@ function pickEntryO(word) {
   for (var i = 0; i < HOMO.length; i++) { if (HOMO[i] && HOMO[i].stem && HOMO[i].stem.test(wl)) return HOMO[i]; }
   return null;
 }
-function pickSelO(entry, ctx) {
+function pickSelO(entry, ctx, start, word) {
   if (!entry) return -1;
   var text = String(ctx || "");
-  var sel = -1;
-  if (entry.rules) for (var i = 0; i < entry.rules.length; i++) { if (entry.rules[i].re && entry.rules[i].re.test(text)) { sel = entry.rules[i].v; break; } }
-  if (sel === -1) sel = entry.def === null || entry.def === undefined ? -1 : (entry.def === "last" ? "last" : Number(entry.def));
-  return sel;
+  var pos = (typeof start === "number" && start >= 0) ? start : (word ? text.indexOf(String(word)) : 0);
+  var bestSel = -1, bestD = Infinity;
+  if (entry.rules) for (var i = 0; i < entry.rules.length; i++) { var re = entry.rules[i].re; if (!re) continue; var rg = new RegExp(re.source, "gi"); var m; while ((m = rg.exec(text))) { if (!m[0].length) { rg.lastIndex = m.index + 1; continue; } var d = Math.abs(m.index - pos); if (d <= NEAR && d < bestD) { bestD = d; bestSel = entry.rules[i].v; } } }
+  if (bestSel !== -1) return bestSel;
+  return entry.def === null || entry.def === undefined ? -1 : (entry.def === "last" ? "last" : Number(entry.def));
 }
 function accentO(word, text, start, end) {
   if (!word) return "";
   var entry = pickEntryO(word);
   if (!entry) return word;
   var ctx = (text !== undefined && text !== null) ? String(text) : "";
-  return stressMarkO(word, pickSelO(entry, ctx));
+  return stressMarkO(word, pickSelO(entry, ctx, start, word));
 }
 function applyO(text) {
   if (!text) return "";
