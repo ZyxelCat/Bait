@@ -1494,17 +1494,27 @@ function renderUpdNotes(text) {
   return out.join("");
 }
 
+function collectUpdReq() {
+  const req = { app: false, components: [] };
+  const appChk = updList.querySelector("input[data-upd-app]");
+  if (appChk && appChk.checked) req.app = true;
+  for (const box of updList.querySelectorAll("input[data-upd-comp]")) {
+    if (box.checked) req.components.push(box.dataset.updComp);
+  }
+  return req;
+}
+
 function showUpdates(r) {
   if (!r || updBusy) return;
   const items = [];
   updReq = { app: false, components: [] };
   if (r.app && r.app.available) {
-    updReq.app = true;
     const notes = String(r.app.notes || "");
     const notesHaveInstall = /установится поверх/i.test(notes);
     const sizeLine = r.app.size ? '<div class="v upd-size">Скачать из интернета: ' + mbText(r.app.size) + "</div>" : "";
     items.push(
-      '<div class="upd-item"><div class="t">Байт: ' +
+      '<div class="upd-item"><label class="upd-chk"><input type="checkbox" data-upd-app checked /><span class="upd-body">' +
+        '<div class="t">Байт: ' +
         esc(r.app.current) +
         " → " +
         esc(r.app.latest) +
@@ -1512,11 +1522,10 @@ function showUpdates(r) {
         sizeLine +
         (notes ? '<div class="v upd-notes">' + renderUpdNotes(notes) + "</div>" : "") +
         (notesHaveInstall ? "" : '<div class="v">программа установится поверх, беседы и настройки сохранятся</div>') +
-        "</div>",
+        "</span></label></div>",
     );
   }
   for (const c of r.components || []) {
-    updReq.components.push(c.id);
     const parts = c.parts
       .map(
         (p) =>
@@ -1528,11 +1537,19 @@ function showUpdates(r) {
           (p.size ? " (" + mbText(p.size) + ")" : ""),
       )
       .join("<br>");
-    items.push('<div class="upd-item"><div class="t">' + esc(c.title) + '</div><div class="v">' + parts + "</div></div>");
+    items.push(
+      '<div class="upd-item"><label class="upd-chk"><input type="checkbox" data-upd-comp="' +
+        esc(c.id) +
+        '" /><span class="upd-body"><div class="t">' +
+        esc(c.title) +
+        '</div><div class="v">' +
+        parts +
+        "</div></span></label></div>",
+    );
   }
   if (!items.length) return;
   updTitle.textContent = "Доступны обновления";
-  updSub.textContent = "Можно обновить сейчас или отложить до следующего запуска.";
+  updSub.textContent = "Отметь нужные пункты и нажми «Обновить». Остальные останутся на потом.";
   updList.innerHTML = items.join("");
   updProgressWrap.style.display = "none";
   updPBar.style.width = "0%";
@@ -1553,6 +1570,11 @@ updLater.onclick = () => {
 
 updApply.onclick = async () => {
   if (updBusy) return;
+  updReq = collectUpdReq();
+  if (!updReq.app && !updReq.components.length) {
+    updSub.textContent = "Отметь хотя бы одно обновление.";
+    return;
+  }
   updBusy = true;
   updApply.disabled = true;
   updLater.disabled = true;
@@ -1569,7 +1591,7 @@ updApply.onclick = async () => {
     updApply.disabled = false;
     updLater.disabled = false;
     updApply.textContent = "Повторить";
-    updReq = { app: false, components: r.failed.map((f) => f.id) };
+    updReq = { app: false, components: r.failed.map((f) => f.id).filter(Boolean) };
     const doneText = r.components && r.components.length ? "Обновлено: " + r.components.join(", ") + ". " : "";
     updSub.textContent = doneText + "Не получилось: " + (r.error || "неизвестная ошибка");
     return;

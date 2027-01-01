@@ -433,6 +433,8 @@ function loadSettings() {
     updateFeed: "",
     componentsFeed: "",
     updatesOn: true,
+    mirrorEnabled: true,
+    mirrorMinMbps: 0.5,
     theme: "night",
     btnOrder: ["radioBtn", "tts", "voiceCfg", "histBtn", "quit"],
     radioStation: "",
@@ -998,6 +1000,8 @@ ipcMain.handle("bait:settings-set", (_e, patch) => {
     if (typeof patch.updateFeed === "string") settings.updateFeed = patch.updateFeed.trim().slice(0, 500);
     if (typeof patch.componentsFeed === "string") settings.componentsFeed = patch.componentsFeed.trim().slice(0, 500);
     if (typeof patch.updatesOn === "boolean") settings.updatesOn = patch.updatesOn;
+    if (typeof patch.mirrorEnabled === "boolean") settings.mirrorEnabled = patch.mirrorEnabled;
+    if (Number.isFinite(patch.mirrorMinMbps)) settings.mirrorMinMbps = Math.max(0.05, Math.min(5, patch.mirrorMinMbps));
     if (typeof patch.theme === "string") settings.theme = patch.theme.replace(/[^a-z]/gi, "").slice(0, 20) || "night";
     if (typeof patch.radioStation === "string") settings.radioStation = getStation(patch.radioStation) ? patch.radioStation : "";
     if (Number.isFinite(patch.radioVolume)) settings.radioVolume = Math.max(0, Math.min(1, patch.radioVolume));
@@ -1123,6 +1127,8 @@ function settingsPublic() {
     updateFeed: settings.updateFeed,
     componentsFeed: settings.componentsFeed || "",
     updatesOn: settings.updatesOn !== false,
+    mirrorEnabled: settings.mirrorEnabled !== false,
+    mirrorMinMbps: Number.isFinite(settings.mirrorMinMbps) ? settings.mirrorMinMbps : 0.5,
     theme: settings.theme,
     btnOrder: settings.btnOrder || [],
     footerOrder: settings.footerOrder || [],
@@ -1890,6 +1896,18 @@ async function applyAppUpdate(appInfo) {
   const dest = path.join(dir, "Bait-Setup.exe");
   await updates.download(appInfo.url, dest, (pr) =>
     sendUpdateProgress({ kind: "app", title: "Байт " + (appInfo.latest || ""), pct: pr.pct, speed: pr.speed }),
+    {
+      mirrorUrl: settings.mirrorEnabled === false ? "" : (appInfo.mirrorUrl || ""),
+      minMbps: settings.mirrorMinMbps,
+      onSwitch: (mbps) =>
+        sendUpdateProgress({
+          kind: "app",
+          title: "Байт " + (appInfo.latest || ""),
+          pct: 0,
+          speed: 0,
+          text: "низкая скорость (" + mbps.toFixed(1).replace(".", ",") + " МБ/с) — переключаюсь на зеркало",
+        }),
+    },
   );
   if (appInfo.sha256) {
     const sum = await updates.sha256(dest);
@@ -1953,7 +1971,12 @@ async function applyComponentUpdates(ids) {
               total: pr.total || 0,
               text: pr.text || "",
             }),
-          { force: true, manifest: lastComponentsManifest },
+          {
+            force: true,
+            manifest: lastComponentsManifest,
+            mirrorEnabled: settings.mirrorEnabled !== false,
+            mirrorMinMbps: settings.mirrorMinMbps || 0.5,
+          },
         );
         ok = true;
       } catch (e) {

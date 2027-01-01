@@ -85,13 +85,16 @@ function headSize(url, redirects = 0) {
   });
 }
 
-function downloadOnce(url, dest, onProgress, redirects = 0) {
+function downloadOnce(url, dest, onProgress, redirects = 0, opts = {}) {
+  const minBps = (Number(opts.minMbps) > 0 ? Number(opts.minMbps) : 0.5) * 1048576;
   return new Promise((resolve, reject) => {
     if (redirects > 6) return reject(new Error("слишком много перенаправлений"));
     const u = new URL(url);
     const have = Math.max(0, fileSize(dest));
     const headers = { "User-Agent": "Bait/0.1" };
     if (have > 0) headers.Range = "bytes=" + have + "-";
+    let switched = false;
+    const fail = (e) => { if (!switched) reject(e); };
     const req = https.request(
       { hostname: u.hostname, path: u.pathname + u.search, method: "GET", headers },
       (res) => {
@@ -99,14 +102,14 @@ function downloadOnce(url, dest, onProgress, redirects = 0) {
         if (code >= 300 && code < 400 && res.headers.location) {
           res.resume();
           const next = new URL(res.headers.location, url).toString();
-          return downloadOnce(next, dest, onProgress, redirects + 1).then(resolve, reject);
+          return downloadOnce(next, dest, onProgress, redirects + 1, opts).then(resolve, reject);
         }
         if (code === 416) {
           // сервер считает, что файл уже полный, но он мог быть битым — качаем заново
           res.resume();
           rm(dest);
           if (redirects > 6) return reject(new Error("HTTP 416"));
-          return downloadOnce(url, dest, onProgress, redirects + 1).then(resolve, reject);
+          return downloadOnce(url, dest, onProgress, redirects + 1, opts).then(resolve, reject);
         }
         if (code !== 200 && code !== 206) {
           res.resume();
@@ -121,35 +124,52 @@ function downloadOnce(url, dest, onProgress, redirects = 0) {
           } catch {}
           got = 0;
         }
+        const got0 = got;
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         const ws = fs.createWriteStream(dest, { flags: code === 206 ? "a" : "w" });
+        const t0 = Date.now();
         let last = Date.now();
         let lastBytes = got;
+        let probeDone = false;
         res.on("data", (chunk) => {
           got += chunk.length;
-          if (onProgress) {
-            const now = Date.now();
-            if (now - last > 400) {
-              const speed = (got - lastBytes) / ((now - last) / 1000) / (1024 * 1024);
-              onProgress({ got, total, speed });
-              last = now;
-              lastBytes = got;
+          const now = Date.now();
+          if (onProgress && (now - last > 400)) {
+            const speed = (got - lastBytes) / ((now - last) / 1000) / (1024 * 1024);
+            onProgress({ got, total, speed });
+            last = now;
+            lastBytes = got;
+          }
+          // медленный GitHub: за первые секунды замеряем скорость и уходим на зеркало
+          if (opts.mirrorUrl && !probeDone && !switched) {
+            const downloaded = got - got0;
+            const sec = Math.max(0.2, (now - t0) / 1000);
+            const avg = downloaded / sec;
+            if (sec >= 2.5 && downloaded >= 200000 && downloaded <= 12 * 1048576 && avg < minBps) {
+              switched = true;
+              req.destroy();
+              ws.destroy();
+              rm(dest);
+              if (opts.onSwitch) opts.onSwitch(avg / 1048576);
+              return downloadOnce(opts.mirrorUrl, dest, onProgress, 0, { ...opts, mirrorUrl: "" }).then(resolve, reject);
             }
+            if (sec >= 4.5 || downloaded > 12 * 1048576) probeDone = true;
           }
         });
         res.pipe(ws);
         ws.on("finish", () => {
           ws.close(() => {
+            if (switched) return;
             // поток мог оборваться на середине — это не «готово», а повод докачать
             if (total && got < total) return reject(new Error("скачивание оборвалось"));
             resolve({ got, total });
           });
         });
-        ws.on("error", reject);
-        res.on("error", reject);
+        ws.on("error", fail);
+        res.on("error", fail);
       },
     );
-    req.on("error", reject);
+    req.on("error", fail);
     // без таймаута зависшее соединение держало обновление бесконечно
     req.setTimeout(45000, () => req.destroy(new Error("таймаут загрузки")));
     req.end();
@@ -312,11 +332,21 @@ function create(config, manifest, hooks = {}) {
     return total;
   }
 
-  async function fetchPart(pid, onPart, mParts) {
+  async function fetchPart(pid, onPart, mParts, opts = {}) {
     const p = (mParts || parts)[pid];
     if (!p) throw new Error("нет описания части " + pid);
     const dest = path.join(cache, p.file);
     const wantSize = Number(p.size) || 0;
+    const mirrors = Array.isArray(p.mirrors) ? p.mirrors.filter((u) => /^https?:\/\//i.test(u)) : [];
+    const mirrorUrl = opts.mirrorEnabled === false ? "" : (mirrors[0] || String(p.mirror_url || p.disk_url || ""));
+    const dlOpts = {
+      mirrorUrl,
+      minMbps: opts.mirrorMinMbps,
+      onSwitch: (mbps) => {
+        log("низкая скорость с основного источника (" + mbps.toFixed(2) + " МБ/с) — переключаюсь на зеркало");
+        if (onPart) onPart({ switched: true, got: 0, total: wantSize, speed: 0 }, p);
+      },
+    };
     const sizeOk = () => (wantSize ? fileSize(dest) === wantSize : fileSize(dest) > 0);
     const sumOk = async () => !p.sha256 || (await sha256(dest)) === p.sha256;
 
@@ -339,7 +369,7 @@ function create(config, manifest, hooks = {}) {
       for (let attempt = 1; attempt <= 3; attempt++) {
         try {
           log("качаю " + p.file + " с " + new URL(url).hostname + (attempt > 1 ? " (попытка " + attempt + ")" : ""));
-          await downloadOnce(url, dest, (pr) => onPart && onPart(pr, p));
+          await downloadOnce(url, dest, (pr) => onPart && onPart(pr, p), 0, dlOpts);
         } catch (e) {
           lastErr = e;
           log("загрузка не удалась: " + (e.message || e));
@@ -386,8 +416,16 @@ function create(config, manifest, hooks = {}) {
       const zip = await fetchPart(pid, (pr) => {
         if (!onProgress) return;
         const pct = all ? Math.min(99, Math.round(((base + (pr.got || 0)) / all) * 100)) : 0;
-        onProgress({ id, title: c.title, pct, speed: pr.speed || 0, got: base + (pr.got || 0), total: all });
-      }, mParts);
+        onProgress({
+          id,
+          title: c.title,
+          pct,
+          speed: pr.speed || 0,
+          got: base + (pr.got || 0),
+          total: all,
+          text: pr.switched ? "переключаюсь на зеркало (низкая скорость)" : "",
+        });
+      }, mParts, opts);
       const dest = path.join(root, p.dest || ".");
       if (onProgress) {
         onProgress({
