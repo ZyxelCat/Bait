@@ -14,7 +14,7 @@ const hourEl = document.getElementById("hour");
 
 const Z = 10;
 const TILE = 256;
-const TILE_URL = (x, y) => `https://a.basemaps.cartocdn.com/light_all/${Z}/${x}/${y}.png`;
+const TILE_URL = (x, y) => `https://tile.openstreetmap.org/${Z}/${x}/${y}.png`;
 const tileCache = new Map();
 let data = null;
 let frameIdx = 0;
