@@ -407,6 +407,27 @@ function walk(dir, depth, out, limit) {
   }
 }
 
+// ID3v1 без чтения всего файла: последние 128 байт через fd (последний seek + readSync)
+function readId3v1Tail(file) {
+  const out = { title: "", artist: "" };
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const st = fs.fstatSync(fd);
+    if (st.size >= 128) {
+      const buf = Buffer.alloc(128);
+      const n = fs.readSync(fd, buf, 0, 128, st.size - 128);
+      if (n >= 128 && buf.toString("latin1", 0, 3) === "TAG") {
+        const t1 = buf.toString("latin1", 3, 33).replace(/[\x00\s]+$/g, "");
+        const a1 = buf.toString("latin1", 33, 63).replace(/[\x00\s]+$/g, "");
+        if (t1) out.title = t1;
+        if (a1) out.artist = a1;
+      }
+    }
+  } catch (e) {}
+  try { if (fd !== undefined) fs.closeSync(fd); } catch (e) {}
+  return out;
+}
 function trackFromFile(file) {
   let st = null;
   try {
@@ -433,7 +454,13 @@ function trackFromFile(file) {
     if (st) AUDIO_DONE.set(file, { mtime: st.mtimeMs, size: st.size, title, artist, bitrate, duration });
   }
   if (!title) {
-    // «Исполнитель - Название» в имени файла
+    // ID3v1: последние 128 байт 'TAG' (fd + последние 128 байт, без readFileSync всего файла)
+    const i1 = readId3v1Tail(file);
+    if (i1.title) title = i1.title;
+    if (i1.artist) artist = artist || i1.artist;
+  }
+  // имя файла - только если title ВСЁ ЕЩЁ пустой (ID3v2 -> ID3v1 -> имя файла); artist из «И - Н» не перетирает artist тега
+  if (!title) {
     const m = base.split(/\s+-\s+/);
     if (m.length >= 2) {
       artist = artist || m[0].trim();

@@ -1783,7 +1783,10 @@ function handleRadio(cmd) {
 
   // play
   let st = cmd.stationId ? radio.byId(cmd.stationId) : null;
-  if (!st && cmd.genre) st = radio.byGenre(cmd.genre);
+  if (!st && cmd.genre) {
+    if (cmd.step && typeof radio.nextInGenre === "function") st = radio.byId(radio.nextInGenre(cmd.genre, cmd.step, (settings.radioStation || "")));
+    if (!st) st = radio.byGenre(cmd.genre);
+  }
   if (!st) st = getStation(settings.radioStation) || radio.list()[0];
   settings.radioStation = st.id;
   saveSettings();
