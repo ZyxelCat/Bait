@@ -214,13 +214,15 @@ const FIXED = [
   { stem: /^жалюзи$/i, v: "last" },
   { stem: /^досуг(а|ом|е)?$/i, v: "last" },
   { stem: /^средств(а|ам|ами|ах)?$/i, v: 0 },
-  { stem: /^оптов(ый|ая|ое|ые|ых|ому|ой|ым)$/i, v: 1 },
+  { stem: /^оптов(ый|ая|ое|ые|ых|ому|ой|ым)$/i, v: 0 },  // оптовая -> о+птовая (первая о)
   { stem: /^сливов(ый|ая|ое|ые|ых|ому|ой|ым)$/i, v: 0 },
   { stem: /^эксперт(а|у|ом|е|ы|ов|ам|ами|ах)?$/i, v: "last" },
   { stem: /^кухонн(ый|ая|ое|ые|ых|ому|ой|ым)$/i, v: 0 },
-  { stem: /^украинск(ий|ая|ое|ие|их|ому|ой|им)$/i, v: 1 },
-  { stem: /^украин(а|у|ой|ы|ам|ами|ах|ец|цы|цев|цам|цами|цах)$/i, v: 1 },
-  { stem: /^языков(ая|ой|ую|ые|ых|ый|ым)$/i, v: 2 },
+  { stem: /^украинск(ий|ая|ое|ие|их|ому|ой|им)$/i, v: 2 },  // укра+инский
+    { stem: /^украин(а|у|ой|ы|ам|ами|ах|ец|цы|цев|цам|цами|цах)$/i, v: 2 },  // укрАина->удар «и» 3-я гласная: укра+ина/укра+инец/укра+инцы
+  { stem: /^украинк(а|и|е|у|ой|ам|ами|ах)$/i, v: 2 },  // укра+инка (формы)
+
+  { stem: /^языков(ая|ой|ую|ые|ых|ый|ым)$/i, v: 3 },  // языков+ая (удар на а, 3-я гласная)
   // числительные (время словами и обычные числа): «+» перед ударной гласной для Silero
   { stem: /^ноль$/i, v: 0 },
   { stem: /^ноля$/i, v: "last" },
@@ -491,13 +493,33 @@ function pickSelO(entry, ctx, start, word) {
 }
 function accentO(word, text, start, end) {
   if (!word) return "";
+  var lw = lower(word);
+  // слово с «ё» уже ударное - плюс не ставим
+  if (/ё/i.test(word)) {
+    var yentry = pickEntryO(word);
+    if (yentry) { var yctx = (text !== undefined && text !== null) ? String(text) : ""; return stressMarkO(word, pickSelO(yentry, yctx, start, word)); }
+    return word;
+  }
   var entry = pickEntryO(word);
-  if (!entry) return word;
-  var ctx = (text !== undefined && text !== null) ? String(text) : "";
-  return stressMarkO(word, pickSelO(entry, ctx, start, word));
+  if (entry) { var ctx2 = (text !== undefined && text !== null) ? String(text) : ""; return stressMarkO(word, pickSelO(entry, ctx2, start, word)); }
+  // FIXED (е/ё-словарь и числительные) - подключён к финальному движку
+  for (var fi = 0; fi < FIXED.length; fi++) {
+    var f = FIXED[fi];
+    if (f && f.stem && f.stem.test(lw)) {
+      var fpos = vowelPositions(word);
+      if (!fpos.length) return word;
+      var fi2;
+      if (f.v === "last") fi2 = fpos.length - 1;
+      else fi2 = Math.max(0, Math.min(Number(f.v) || 0, fpos.length - 1));
+      return word.slice(0, fpos[fi2]) + "+" + word.slice(fpos[fi2]);
+    }
+  }
+  return word;
 }
 function applyO(text) {
   if (!text) return "";
+  // «ё»: свекла -> свёкла, шофер -> шофёр (как в старом apply; ё уже ударная, + не нужен)
+  for (const y of YO) text = text.replace(y[0], y[1]);
   var out = "", i = 0, len = text.length;
   while (i < len) {
     var ch = text[i];
@@ -515,4 +537,5 @@ function applyO(text) {
   return out;
 }
 module.exports = Object.assign({}, module.exports, { apply: applyO, accent: accentO });
+
 
