@@ -580,8 +580,24 @@
   #send:hover { background: var(--accent); }
   #send:disabled { background: var(--border); border-color: var(--border2); color: var(--dim); cursor: default; }
   #stop { display: none; background: var(--bad-bg); border: 1px solid var(--bad-border); color: var(--bad-text); padding: 11px 16px; border-radius: 10px; cursor: default; }
-  #mic { background: var(--panel); border: 1px solid var(--border2); color: var(--muted); padding: 0 14px; height: 44px; box-sizing: border-box; border-radius: 10px; cursor: default; }
+  #mic {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 44px; height: 44px; box-sizing: border-box; padding: 0;
+    background: var(--panel); border: 1px solid var(--border2); color: var(--strong);
+    border-radius: 10px; cursor: default; position: relative;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  #mic svg { width: 22px; height: 22px; display: block; flex: none; }
+  #mic .ic-stop { display: none; }
   #mic:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  #mic:disabled { color: var(--dim); opacity: .45; }
+  #mic.rec { color: var(--bad-text); border-color: var(--bad-border); background: var(--bad-bg); animation: micPulse 1.25s ease-in-out infinite; }
+  #mic.rec .ic-mic { display: none; }
+  #mic.rec .ic-stop { display: block; }
+  @keyframes micPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 90, 90, .38); }
+    55% { box-shadow: 0 0 0 7px rgba(255, 90, 90, 0); }
+  }
   #attach {
     display: inline-flex; align-items: center; justify-content: center;
     width: 44px; height: 44px; box-sizing: border-box; padding: 0;
@@ -1098,7 +1114,17 @@
     <button id="attach" title="прикрепить файл: Word, Excel, PDF" aria-label="прикрепить файл">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
     </button>
-    <button id="mic" title="голосовой ввод: нажми и говори (Vosk) · горячая клавиша Ctrl+Shift+Space">Голос</button>
+    <button id="mic" type="button" title="голосовой ввод: нажми и говори (Vosk) · горячая клавиша Ctrl+Shift+Space" aria-label="голосовой ввод">
+      <svg class="ic-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="2.5" width="6" height="11" rx="3"/>
+        <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/>
+        <path d="M12 17v4"/>
+        <path d="M8.5 21h7"/>
+      </svg>
+      <svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/>
+      </svg>
+    </button>
     <textarea id="input" placeholder="Напиши сообщение…  📎 - прикрепить Word, Excel или PDF.  (Enter - отправить, Shift+Enter - новая строка)"></textarea>
     <button id="stop">Стоп</button>
     <button id="send">Отправить</button>
