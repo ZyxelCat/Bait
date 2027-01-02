@@ -1174,12 +1174,13 @@ async function startVoiceInput() {
     return;
   }
   if (busy) {
-    addMsg("bot", "Подожди, я ещё отвечаю - потом нажми «Голос».");
+    addMsg("bot", "Подожди, я ещё отвечаю - потом нажми кнопку с микрофоном.");
     return;
   }
   micBusy = true;
   micBtn.classList.add("rec");
-  micBtn.textContent = "Слушаю…";
+  micBtn.title = "идёт запись — нажми, чтобы остановить";
+  micBtn.setAttribute("aria-label", "идёт запись — остановить");
   // пока идёт запись - радио и музыка уходят в 3%, иначе Байт слышит песню, а не пользователя
   radioDuck("mic", true);
   try {
@@ -1193,7 +1194,8 @@ async function startVoiceInput() {
   } finally {
     micBusy = false;
     micBtn.classList.remove("rec");
-    micBtn.textContent = "Голос";
+    micBtn.title = "голосовой ввод: нажми и говори (Vosk) · горячая клавиша Ctrl+Shift+Space";
+    micBtn.setAttribute("aria-label", "голосовой ввод");
     if (engineReady) stateEl.textContent = "готов";
     // небольшая задержка: распознанный текст уходит в ответ, и приглушение
     // подхватывает уже состояние «busy» - провала громкости между ними нет
